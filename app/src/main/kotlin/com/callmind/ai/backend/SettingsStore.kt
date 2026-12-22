@@ -1,0 +1,94 @@
+package com.callmind.ai.backend
+
+import android.content.Context
+import java.security.SecureRandom
+import java.util.Base64
+
+/** Local private storage for AI, call assistant, and embedded backend server settings. */
+class SettingsStore(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("callmind_settings", Context.MODE_PRIVATE)
+
+    @Synchronized
+    fun load(): AppSettings {
+        var restKey = prefs.getString(KEY_REST_API_KEY, "").orEmpty()
+        if (restKey.isBlank()) {
+            restKey = "cm_" + randomToken(24)
+            prefs.edit().putString(KEY_REST_API_KEY, restKey).apply()
+        }
+        var internalToken = prefs.getString(KEY_INTERNAL_TOKEN, "").orEmpty()
+        if (internalToken.isBlank()) {
+            internalToken = randomToken(32)
+            prefs.edit().putString(KEY_INTERNAL_TOKEN, internalToken).apply()
+        }
+        return AppSettings(
+            geminiApiKey = prefs.getString(KEY_GEMINI_API_KEY, "").orEmpty(),
+            geminiModel = prefs.getString(KEY_GEMINI_MODEL, AppSettings.DEFAULT_MODEL)
+                ?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_MODEL,
+            voice = prefs.getString(KEY_VOICE, AppSettings.DEFAULT_VOICE)
+                ?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_VOICE,
+            ownerName = prefs.getString(KEY_OWNER_NAME, "Me")
+                ?.takeIf { it.isNotBlank() } ?: "Me",
+            ownerAbout = prefs.getString(KEY_OWNER_ABOUT, "").orEmpty(),
+            autoAnswer = prefs.getBoolean(KEY_AUTO_ANSWER, false),
+            autoAnswerDelaySec = prefs.getInt(KEY_AUTO_ANSWER_DELAY, 1).coerceIn(0, 15),
+            outboundIntro = prefs.getString(KEY_OUTBOUND_INTRO, "").orEmpty(),
+            maxCallMinutes = prefs.getInt(KEY_MAX_CALL_MIN, 5).coerceIn(1, 30),
+            restApiEnabled = prefs.getBoolean(KEY_REST_ENABLED, true),
+            restAllowLan = prefs.getBoolean(KEY_REST_ALLOW_LAN, false),
+            restPort = prefs.getInt(KEY_REST_PORT, AppSettings.DEFAULT_REST_PORT).coerceIn(1024, 65535),
+            restApiKey = restKey,
+            internalToken = internalToken,
+        )
+    }
+
+    @Synchronized
+    fun save(settings: AppSettings) {
+        prefs.edit()
+            .putString(KEY_GEMINI_API_KEY, settings.geminiApiKey.trim())
+            .putString(KEY_GEMINI_MODEL, settings.geminiModel.trim().ifBlank { AppSettings.DEFAULT_MODEL })
+            .putString(KEY_VOICE, settings.voice.trim().ifBlank { AppSettings.DEFAULT_VOICE })
+            .putString(KEY_OWNER_NAME, settings.ownerName.trim().ifBlank { "Me" })
+            .putString(KEY_OWNER_ABOUT, settings.ownerAbout.trim())
+            .putBoolean(KEY_AUTO_ANSWER, settings.autoAnswer)
+            .putInt(KEY_AUTO_ANSWER_DELAY, settings.autoAnswerDelaySec.coerceIn(0, 15))
+            .putString(KEY_OUTBOUND_INTRO, settings.outboundIntro.trim())
+            .putInt(KEY_MAX_CALL_MIN, settings.maxCallMinutes.coerceIn(1, 30))
+            .putBoolean(KEY_REST_ENABLED, settings.restApiEnabled)
+            .putBoolean(KEY_REST_ALLOW_LAN, settings.restAllowLan)
+            .putInt(KEY_REST_PORT, settings.restPort.coerceIn(1024, 65535))
+            .commit()
+    }
+
+    @Synchronized
+    fun setAutoAnswer(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_ANSWER, enabled).commit()
+    }
+
+    @Synchronized
+    fun regenerateRestApiKey(): String {
+        val next = "cm_" + randomToken(24)
+        prefs.edit().putString(KEY_REST_API_KEY, next).commit()
+        return next
+    }
+
+    private fun randomToken(bytes: Int): String =
+        ByteArray(bytes).also(SecureRandom()::nextBytes)
+            .let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
+
+    private companion object {
+        const val KEY_GEMINI_API_KEY = "gemini_api_key"
+        const val KEY_GEMINI_MODEL = "gemini_model"
+        const val KEY_VOICE = "voice"
+        const val KEY_OWNER_NAME = "owner_name"
+        const val KEY_OWNER_ABOUT = "owner_about"
+        const val KEY_AUTO_ANSWER = "auto_answer"
+        const val KEY_AUTO_ANSWER_DELAY = "auto_answer_delay_sec"
+        const val KEY_OUTBOUND_INTRO = "outbound_intro"
+        const val KEY_MAX_CALL_MIN = "max_call_minutes"
+        const val KEY_REST_ENABLED = "rest_enabled"
+        const val KEY_REST_ALLOW_LAN = "rest_allow_lan"
+        const val KEY_REST_PORT = "rest_port"
+        const val KEY_REST_API_KEY = "rest_api_key"
+        const val KEY_INTERNAL_TOKEN = "internal_token"
+    }
+}

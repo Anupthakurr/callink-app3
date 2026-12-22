@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/paper"
+    android:orientation="vertical"
+    android:paddingStart="20dp"
+    android:paddingTop="28dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="24dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <View
+            android:id="@+id/stateDot"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:background="@drawable/dot" />
+
+        <TextView
+            android:id="@+id/stateText"
+            style="@style/Cm.Muted"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/timerText"
+            style="@style/Cm.Muted"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
+            android:textSize="15sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/numberText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:letterSpacing="-0.02"
+        android:textColor="@color/ink"
+        android:textFontWeight="600"
+        android:textSize="32sp" />
+
+    <!-- Live AI Status Banner -->
+    <LinearLayout
+        android:id="@+id/aiStatusBanner"
+        style="@style/Cm.Panel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/aiStatusText"
+            style="@style/Cm.Body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textFontWeight="500"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/aiErrorText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/bad"
+            android:textSize="12sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Live Transcript Area -->
+    <ScrollView
+        android:id="@+id/transcriptScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginBottom="12dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:id="@+id/transcriptContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+
+    <!-- DTMF Keypad -->
+    <GridLayout
+        android:id="@+id/keypad"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="14dp"
+        android:columnCount="3"
+        android:visibility="gone" />
+
+    <!-- Ringing Row: Decline / Manual Answer / AI Answer -->
+    <LinearLayout
+        android:id="@+id/ringingRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/aiAnswerButton"
+            style="@style/Cm.Button.Ai"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:text="Answer with AI" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/declineButton"
+                style="@style/Cm.Button.End"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:text="Decline" />
+
+            <Button
+                android:id="@+id/answerButton"
+                style="@style/Cm.Button.Solid"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:text="Answer (You)" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Active Call Controls -->
+    <LinearLayout
+        android:id="@+id/activeRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/toggleAiButton"
+            style="@style/Cm.Button.Ai"
+            android:layout_width="0dp"
+            android:layout_height="46dp"
+            android:layout_weight="1.2"
+            android:text="Hand to AI" />
+
+        <Button
+            android:id="@+id/holdButton"
+            style="@style/Cm.Button"
+            android:layout_width="0dp"
+            android:layout_height="46dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="0.8"
+            android:text="Hold" />
+
+        <Button
+            android:id="@+id/keypadButton"
+            style="@style/Cm.Button"
+            android:layout_width="0dp"
+            android:layout_height="46dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="0.8"
+            android:text="Keypad" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/endButton"
+        style="@style/Cm.Button.End"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:text="End call" />
+</LinearLayout>

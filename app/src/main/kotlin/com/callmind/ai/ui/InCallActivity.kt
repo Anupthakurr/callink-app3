@@ -1,0 +1,275 @@
+package com.callmind.ai.ui
+
+import android.app.Activity
+import android.content.res.ColorStateList
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.telecom.Call
+import android.view.View
+import android.view.WindowInsets
+import android.widget.Button
+import android.widget.GridLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import com.callmind.ai.R
+import com.callmind.ai.backend.CallMindBackend
+import com.callmind.ai.telecom.CallRegistry
+
+class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateListener {
+    private lateinit var stateDot: View
+    private lateinit var stateText: TextView
+    private lateinit var numberText: TextView
+    private lateinit var timerText: TextView
+    private lateinit var aiStatusBanner: View
+    private lateinit var aiStatusText: TextView
+    private lateinit var aiErrorText: TextView
+    private lateinit var transcriptScroll: ScrollView
+    private lateinit var transcriptContainer: LinearLayout
+    private lateinit var ringingRow: View
+    private lateinit var activeRow: View
+    private lateinit var toggleAiButton: Button
+    private lateinit var holdButton: Button
+    private lateinit var endButton: Button
+    private lateinit var keypad: GridLayout
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var testStartedAtMs = 0L
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            renderTimer()
+            handler.postDelayed(this, 500)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        CallMindBackend.initialize(this)
+        setContentView(R.layout.activity_in_call)
+        findViewById<View>(R.id.root).setOnApplyWindowInsetsListener { view, insets ->
+            val bars = insets.getInsets(WindowInsets.Type.systemBars())
+            view.setPadding(dp(20) + bars.left, dp(28) + bars.top, dp(20) + bars.right, dp(24) + bars.bottom)
+            insets
+        }
+
+        stateDot = findViewById(R.id.stateDot)
+        stateText = findViewById(R.id.stateText)
+        numberText = findViewById(R.id.numberText)
+        timerText = findViewById(R.id.timerText)
+        aiStatusBanner = findViewById(R.id.aiStatusBanner)
+        aiStatusText = findViewById(R.id.aiStatusText)
+        aiErrorText = findViewById(R.id.aiErrorText)
+        transcriptScroll = findViewById(R.id.transcriptScroll)
+        transcriptContainer = findViewById(R.id.transcriptContainer)
+        ringingRow = findViewById(R.id.ringingRow)
+        activeRow = findViewById(R.id.activeRow)
+        toggleAiButton = findViewById(R.id.toggleAiButton)
+        holdButton = findViewById(R.id.holdButton)
+        endButton = findViewById(R.id.endButton)
+        keypad = findViewById(R.id.keypad)
+
+        findViewById<Button>(R.id.aiAnswerButton).setOnClickListener {
+            val entry = CallRegistry.snapshot().firstOrNull() ?: return@setOnClickListener
+            CallMindBackend.answerWithAi(entry.callId) { res ->
+                if (!res.ok) toast(res.error ?: "Could not start AI")
+            }
+        }
+        findViewById<Button>(R.id.answerButton).setOnClickListener {
+            val entry = CallRegistry.snapshot().firstOrNull() ?: return@setOnClickListener
+            CallMindBackend.answerManual(entry.callId)
+        }
+        findViewById<Button>(R.id.declineButton).setOnClickListener {
+            val entry = CallRegistry.snapshot().firstOrNull() ?: return@setOnClickListener
+            CallMindBackend.rejectCall(entry.callId)
+        }
+        toggleAiButton.setOnClickListener {
+            val entry = CallRegistry.snapshot().firstOrNull() ?: return@setOnClickListener
+            if (CallMindBackend.isAiActiveFor(entry.callId)) {
+                CallMindBackend.stopAiTakeOver(entry.callId)
+            } else {
+                CallMindBackend.answerWithAi(entry.callId) { res ->
+                    if (!res.ok) toast(res.error ?: "Add your Gemini API key in Settings")
+                }
+            }
+        }
+        holdButton.setOnClickListener {
+            val entry = CallRegistry.snapshot().firstOrNull() ?: return@setOnClickListener
+            if (CallRegistry.androidState(entry.call) == Call.STATE_HOLDING) {
+                CallMindBackend.unholdCall(entry.callId)
+            } else {
+                CallMindBackend.holdCall(entry.callId)
+            }
+        }
+        findViewById<Button>(R.id.keypadButton).setOnClickListener {
+            keypad.visibility = if (keypad.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        endButton.setOnClickListener {
+            val testId = CallMindBackend.activeTestCallId()
+            if (testId != null) {
+                CallMindBackend.stopTestAiSession()
+                finish()
+                return@setOnClickListener
+            }
+            val entry = CallRegistry.snapshot().firstOrNull() ?: return@setOnClickListener
+            CallMindBackend.hangupCall(entry.callId)
+        }
+        buildKeypad()
+        if (intent.getBooleanExtra(EXTRA_TEST_MODE, false)) {
+            testStartedAtMs = System.currentTimeMillis()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        CallRegistry.addListener(this)
+        CallMindBackend.addListener(this)
+        render()
+        handler.post(ticker)
+    }
+
+    override fun onStop() {
+        handler.removeCallbacks(ticker)
+        CallRegistry.removeListener(this)
+        CallMindBackend.removeListener(this)
+        super.onStop()
+    }
+
+    override fun onCallsChanged() {
+        runOnUiThread(::render)
+    }
+
+    override fun onBackendStateChanged() {
+        runOnUiThread(::render)
+    }
+
+    private fun buildKeypad() {
+        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#").forEach { digit ->
+            keypad.addView(
+                Button(this, null, 0, R.style.Cm_Button).apply {
+                    text = digit
+                    textSize = 20f
+                    setOnClickListener {
+                        val entry = CallRegistry.snapshot().firstOrNull() ?: return@setOnClickListener
+                        CallMindBackend.sendDtmf(entry.callId, digit)
+                    }
+                },
+                GridLayout.LayoutParams().apply {
+                    width = dp(72)
+                    height = dp(52)
+                    setMargins(dp(6), dp(6), dp(6), dp(6))
+                },
+            )
+        }
+    }
+
+    private fun render() {
+        val testId = CallMindBackend.activeTestCallId()
+        val entry = CallRegistry.snapshot().firstOrNull()
+        if (entry == null && testId == null) {
+            finish()
+            return
+        }
+
+        if (entry == null && testId != null) {
+            if (testStartedAtMs == 0L) testStartedAtMs = System.currentTimeMillis()
+            numberText.text = "Test AI Call"
+            stateText.text = "Mic & Speaker Test (no SIM)"
+            stateDot.backgroundTintList = ColorStateList.valueOf(getColor(R.color.live))
+            ringingRow.visibility = View.GONE
+            activeRow.visibility = View.GONE
+            keypad.visibility = View.GONE
+            endButton.text = "End test"
+            renderAiBanner(testId)
+            renderTimer()
+            return
+        }
+
+        val callEntry = entry!!
+        val call = callEntry.call
+        val state = CallRegistry.androidState(call)
+        val incoming = call.details.callDirection == Call.Details.DIRECTION_INCOMING
+        val aiActive = CallMindBackend.isAiActiveFor(callEntry.callId)
+        val canHold = (call.details.callCapabilities and Call.Details.CAPABILITY_HOLD) != 0
+
+        numberText.text = call.details.handle?.schemeSpecificPart?.takeIf { it.isNotBlank() } ?: "Unknown number"
+        val (color, label) = when (state) {
+            Call.STATE_RINGING -> R.color.ring to "Incoming call"
+            Call.STATE_DIALING, Call.STATE_CONNECTING -> R.color.ring to (if (aiActive) "Dialing (AI)..." else "Calling...")
+            Call.STATE_AUDIO_PROCESSING -> R.color.live to "AI on call (phone silent)"
+            Call.STATE_ACTIVE -> R.color.live to (if (aiActive) "On call (AI)" else "On call")
+            Call.STATE_HOLDING -> R.color.muted to "On hold"
+            Call.STATE_DISCONNECTING, Call.STATE_DISCONNECTED -> R.color.muted to "Call ended"
+            else -> R.color.muted to (if (incoming) "Incoming call" else "Calling...")
+        }
+        stateDot.backgroundTintList = ColorStateList.valueOf(getColor(color))
+        stateText.text = label
+
+        val connected = state == Call.STATE_ACTIVE || state == Call.STATE_AUDIO_PROCESSING || state == Call.STATE_HOLDING
+        ringingRow.visibility = if (state == Call.STATE_RINGING) View.VISIBLE else View.GONE
+        activeRow.visibility = if (connected) View.VISIBLE else View.GONE
+        holdButton.visibility = if (canHold || state == Call.STATE_HOLDING) View.VISIBLE else View.GONE
+        holdButton.text = if (state == Call.STATE_HOLDING) "Resume" else "Hold"
+        toggleAiButton.text = if (aiActive) "Take over" else "Hand to AI"
+        endButton.text = "End call"
+        if (!connected) keypad.visibility = View.GONE
+
+        renderAiBanner(callEntry.callId, showWhenActive = aiActive)
+        renderTimer()
+    }
+
+    private fun renderAiBanner(callId: String, showWhenActive: Boolean = true) {
+        val live = CallMindBackend.liveAgentState
+        val matches = live.callId == callId
+        if (!matches && !showWhenActive) {
+            aiStatusBanner.visibility = View.GONE
+            TranscriptRenderer.render(this, transcriptContainer, emptyList(), "")
+            return
+        }
+        aiStatusBanner.visibility = View.VISIBLE
+        val status = if (matches) live.status else "waiting"
+        val audio = if (matches) live.audioStatus else "idle"
+        aiStatusText.text = when {
+            status == "live" -> "Gemini Live connected · audio $audio"
+            status == "connecting" -> "Connecting to Gemini Live · audio $audio"
+            status == "waiting" -> "AI ready · waiting for call to answer"
+            status == "error" -> "AI error"
+            status == "ended" -> "AI session ended"
+            else -> "AI status: $status"
+        }
+        val err = if (matches) live.error else null
+        aiErrorText.visibility = if (!err.isNullOrBlank()) View.VISIBLE else View.GONE
+        aiErrorText.text = err.orEmpty()
+
+        val lines = if (matches) live.transcript else CallMindBackend.getTranscript(callId)
+        val emptyMsg = if (status == "live") "Listening... live transcript will appear here." else ""
+        TranscriptRenderer.render(this, transcriptContainer, lines, emptyMsg)
+        transcriptScroll.post { transcriptScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun renderTimer() {
+        val testId = CallMindBackend.activeTestCallId()
+        val entry = CallRegistry.snapshot().firstOrNull()
+        val since = when {
+            entry != null -> entry.call.details.connectTimeMillis
+            testId != null -> testStartedAtMs
+            else -> 0L
+        }
+        if (since <= 0L) {
+            timerText.text = ""
+            return
+        }
+        val seconds = ((System.currentTimeMillis() - since) / 1000L).coerceAtLeast(0L)
+        timerText.text = "%d:%02d".format(seconds / 60, seconds % 60)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    companion object {
+        const val EXTRA_TEST_MODE = "extra_test_mode"
+    }
+}
