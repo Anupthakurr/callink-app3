@@ -37,11 +37,27 @@ object CallAudioBridge {
         else -> Status.STOPPED
     }
 
-    fun restart(context: Context, onResult: (ShellLauncher.Result) -> Unit) {
+    /** Checks status and, if paired & stopped, attempts one start; returns (Status, Result?). */
+    fun checkAndEnsure(context: Context, onDone: (Status, ShellLauncher.Result?) -> Unit) {
+        val ctx = context.applicationContext
         worker.execute {
-            ShellClient(context).exit()
-            Thread.sleep(300)
-            onResult(ShellLauncher.ensureRunning(context.applicationContext))
+            val current = status(ctx)
+            if (current != Status.STOPPED) {
+                onDone(current, if (current == Status.READY) ShellLauncher.Result.Running else null)
+                return@execute
+            }
+            val result = ShellLauncher.ensureRunning(ctx)
+            onDone(status(ctx), result)
+        }
+    }
+
+    fun restart(context: Context, onDone: (Status, ShellLauncher.Result) -> Unit) {
+        val ctx = context.applicationContext
+        worker.execute {
+            ShellClient(ctx).exit()
+            Thread.sleep(200)
+            val result = ShellLauncher.ensureRunning(ctx)
+            onDone(status(ctx), result)
         }
     }
 
@@ -54,6 +70,7 @@ object CallAudioBridge {
                 val reason = when (launch) {
                     ShellLauncher.Result.PairingRequired -> "Call audio not set up yet. Complete Wireless debugging setup first."
                     ShellLauncher.Result.NeedsWifi -> "Connect to Wi-Fi once to start the call-audio helper."
+                    ShellLauncher.Result.WirelessDebuggingOff -> "Wireless debugging is off. Turn it on in Developer options."
                     is ShellLauncher.Result.Failed -> "Call-audio helper failed: ${launch.reason}"
                     ShellLauncher.Result.Running -> ""
                 }

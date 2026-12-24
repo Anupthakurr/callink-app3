@@ -66,6 +66,7 @@ class PairingService : Service() {
                     ShellLauncher.Result.Running -> "Call audio ready. You can return to CallMind AI."
                     ShellLauncher.Result.PairingRequired -> "Pairing was not accepted. Try again."
                     ShellLauncher.Result.NeedsWifi -> "Paired. Connect to Wi-Fi once to start call audio."
+                    ShellLauncher.Result.WirelessDebuggingOff -> "Paired. Turn on Wireless debugging to start call audio."
                     is ShellLauncher.Result.Failed -> "Paired, but start failed: ${result.reason}"
                 }
             } catch (e: Exception) {

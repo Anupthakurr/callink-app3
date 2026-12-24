@@ -68,7 +68,8 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private var currentTab = Tab.CALL
     private var historyFilter = HistoryFilter.ALL
     private var audioStatus: CallAudioBridge.Status? = null
-    private var needsWifi = false
+    private var audioLaunchResult: ShellLauncher.Result? = null
+    private var audioStarting = false
     private var setupExpandedOverride = false
     private var bindingSwitches = false
     private var selectedVoice = AppSettings.DEFAULT_VOICE
@@ -475,18 +476,20 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             statusText = if (isDefault) "Handling calls directly." else "Required for real SIM calls & AI answer.",
             actionText = if (isDefault) null else "Set",
         )
-        val (aText, aAction) = when (audioStatus) {
-            null -> "Checking..." to null
-            CallAudioBridge.Status.READY -> "Ready. AI talks silently on SIM calls." to null
-            CallAudioBridge.Status.STOPPED ->
-                if (needsWifi && !ShellLauncher.isOnWifi(this)) {
-                    "Stopped. Join Wi-Fi once to start it." to "Start"
-                } else {
-                    "Paired, currently stopped." to "Start"
-                }
-            CallAudioBridge.Status.SETUP_REQUIRED -> "One-time Wireless debugging pairing (no PC)." to "Set up"
+        val (aText, aAction) = when {
+            audioStarting -> "Starting call-audio helper..." to "Start"
+            audioStatus == null -> "Checking..." to null
+            audioStatus == CallAudioBridge.Status.READY -> "Ready. AI talks silently on SIM calls." to null
+            audioStatus == CallAudioBridge.Status.SETUP_REQUIRED -> "One-time Wireless debugging pairing (no PC)." to "Set up"
+            else -> when (val res = audioLaunchResult) {
+                ShellLauncher.Result.NeedsWifi -> "Stopped. Connect to Wi-Fi once to start it." to "Start"
+                ShellLauncher.Result.WirelessDebuggingOff -> "Wireless debugging is off. Turn it on to start." to "Start"
+                is ShellLauncher.Result.Failed -> "Start failed: ${res.reason}" to "Start"
+                else -> "Paired, currently stopped." to "Start"
+            }
         }
         stepAudio.render(audioReady, aText, aAction)
+        stepAudio.action.isEnabled = !audioStarting
         stepGemini.render(
             done = geminiReady,
             statusText = if (geminiReady) "Configured (${CallMindBackend.settings().geminiModel})." else "Needed for Gemini Live voice calls.",
@@ -691,45 +694,77 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             return
         }
         PairingService.start(this)
+        openWirelessDebuggingSettings()
+        toast("Turn on Wireless debugging, tap Pair device with pairing code, then enter it in the notification")
+    }
+
+    private fun openWirelessDebuggingSettings() {
         val wireless = Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS")
         val target = if (wireless.resolveActivity(packageManager) != null) wireless
         else Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
         runCatching { startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure { toast("Open Settings -> Developer options -> Wireless debugging") }
-        toast("Turn on Wireless debugging, tap Pair device with pairing code, then enter it in the notification")
     }
 
     private fun refreshAudioStatus() {
-        Thread {
-            var status = CallAudioBridge.status(this)
-            var result: ShellLauncher.Result? = null
-            if (status == CallAudioBridge.Status.STOPPED) {
-                runOnUiThread { stepAudio.status.text = "Starting..." }
-                result = ShellLauncher.ensureRunning(applicationContext)
-                status = CallAudioBridge.status(this)
-            }
+        if (audioStarting) return
+        audioStarting = true
+        renderSetup()
+        CallAudioBridge.checkAndEnsure(this) { status, result ->
             runOnUiThread {
+                audioStarting = false
                 audioStatus = status
-                needsWifi = result == ShellLauncher.Result.NeedsWifi
+                audioLaunchResult = result
                 renderSetup()
             }
-        }.start()
+        }
     }
 
     private fun restartAudio() {
-        stepAudio.status.text = "Starting..."
-        CallAudioBridge.restart(this) { result ->
+        if (audioStarting) return
+        audioStarting = true
+        renderSetup()
+        CallAudioBridge.restart(this) { status, result ->
             runOnUiThread {
-                if (result == ShellLauncher.Result.NeedsWifi) {
-                    needsWifi = true
-                    audioStatus = CallAudioBridge.Status.STOPPED
-                    renderSetup()
-                    showWifiRequired()
-                } else {
-                    refreshAudioStatus()
+                audioStarting = false
+                audioStatus = status
+                audioLaunchResult = result
+                renderSetup()
+                when (result) {
+                    ShellLauncher.Result.Running -> toast("Call audio helper started")
+                    ShellLauncher.Result.NeedsWifi -> showWifiRequired()
+                    ShellLauncher.Result.PairingRequired -> toast("Wireless pairing needed. Tap Set up.")
+                    ShellLauncher.Result.WirelessDebuggingOff -> showAudioHelpDialog(
+                        title = "Turn on Wireless debugging",
+                        message = "Wireless debugging is currently turned off, so CallMind AI cannot reach Android's local ADB daemon.\n\n" +
+                            "Turn on Wireless debugging in Developer options, then come back to CallMind AI — it will start automatically.\n\n" +
+                            "(Tip on Xiaomi/MIUI: turning on \"USB debugging (Security settings)\" lets CallMind AI keep it enabled automatically.)",
+                    )
+                    is ShellLauncher.Result.Failed -> showAudioHelpDialog(
+                        title = "Call audio helper didn't start",
+                        message = "Reason: ${result.reason}\n\n" +
+                            "If Wireless debugging is on, try toggling Wireless debugging off and back on, or re-pair once.",
+                    )
                 }
             }
         }
+    }
+
+    private fun showAudioHelpDialog(title: String, message: String) {
+        if (isFinishing) return
+        AlertDialog.Builder(this, R.style.Cm_Dialog)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton("Open Developer options") { _, _ -> openWirelessDebuggingSettings() }
+            .setNeutralButton("Re-pair") { _, _ ->
+                ShellLauncher.clearPairing(this)
+                audioLaunchResult = null
+                audioStatus = CallAudioBridge.Status.SETUP_REQUIRED
+                renderSetup()
+                startAudioSetup()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun showWifiRequired() {
