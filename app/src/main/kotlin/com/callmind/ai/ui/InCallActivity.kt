@@ -12,6 +12,7 @@ import android.widget.Button
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import com.callmind.ai.R
@@ -28,6 +29,9 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
     private lateinit var aiErrorText: TextView
     private lateinit var transcriptScroll: ScrollView
     private lateinit var transcriptContainer: LinearLayout
+    private lateinit var simPickerPanel: View
+    private lateinit var simButtonsContainer: LinearLayout
+    private lateinit var rememberSimSwitch: Switch
     private lateinit var ringingRow: View
     private lateinit var activeRow: View
     private lateinit var toggleAiButton: Button
@@ -37,6 +41,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
 
     private val handler = Handler(Looper.getMainLooper())
     private var testStartedAtMs = 0L
+    private var simPickerCallId: String? = null
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -64,6 +69,9 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
         aiErrorText = findViewById(R.id.aiErrorText)
         transcriptScroll = findViewById(R.id.transcriptScroll)
         transcriptContainer = findViewById(R.id.transcriptContainer)
+        simPickerPanel = findViewById(R.id.simPickerPanel)
+        simButtonsContainer = findViewById(R.id.simButtonsContainer)
+        rememberSimSwitch = findViewById(R.id.rememberSimSwitch)
         ringingRow = findViewById(R.id.ringingRow)
         activeRow = findViewById(R.id.activeRow)
         toggleAiButton = findViewById(R.id.toggleAiButton)
@@ -178,6 +186,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
             numberText.text = "Test AI Call"
             stateText.text = "Mic & Speaker Test (no SIM)"
             stateDot.backgroundTintList = ColorStateList.valueOf(getColor(R.color.live))
+            simPickerPanel.visibility = View.GONE
             ringingRow.visibility = View.GONE
             activeRow.visibility = View.GONE
             keypad.visibility = View.GONE
@@ -196,6 +205,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
 
         numberText.text = call.details.handle?.schemeSpecificPart?.takeIf { it.isNotBlank() } ?: "Unknown number"
         val (color, label) = when (state) {
+            Call.STATE_SELECT_PHONE_ACCOUNT -> R.color.ring to "Select SIM to call"
             Call.STATE_RINGING -> R.color.ring to "Incoming call"
             Call.STATE_DIALING, Call.STATE_CONNECTING -> R.color.ring to (if (aiActive) "Dialing (AI)..." else "Calling...")
             Call.STATE_AUDIO_PROCESSING -> R.color.live to "AI on call (phone silent)"
@@ -206,6 +216,14 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
         }
         stateDot.backgroundTintList = ColorStateList.valueOf(getColor(color))
         stateText.text = label
+
+        if (state == Call.STATE_SELECT_PHONE_ACCOUNT) {
+            simPickerPanel.visibility = View.VISIBLE
+            renderSimPicker(callEntry.callId, call)
+        } else {
+            simPickerPanel.visibility = View.GONE
+            simPickerCallId = null
+        }
 
         val connected = state == Call.STATE_ACTIVE || state == Call.STATE_AUDIO_PROCESSING || state == Call.STATE_HOLDING
         ringingRow.visibility = if (state == Call.STATE_RINGING) View.VISIBLE else View.GONE
@@ -218,6 +236,42 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
 
         renderAiBanner(callEntry.callId, showWhenActive = aiActive)
         renderTimer()
+    }
+
+    private fun renderSimPicker(callId: String, call: Call) {
+        if (simPickerCallId == callId && simButtonsContainer.childCount > 0) return
+        simPickerCallId = callId
+        simButtonsContainer.removeAllViews()
+        val options = CallMindBackend.simOptionsForCall(call)
+        if (options.isEmpty()) {
+            simButtonsContainer.addView(
+                TextView(this).apply {
+                    text = "No SIM accounts available. Check SIM settings."
+                    setTextColor(getColor(R.color.bad))
+                    textSize = 13f
+                },
+            )
+            return
+        }
+        for (option in options) {
+            simButtonsContainer.addView(
+                Button(this, null, 0, R.style.Cm_Button_Solid).apply {
+                    text = option.label
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(48),
+                    ).apply {
+                        topMargin = dp(8)
+                    }
+                    setOnClickListener {
+                        val remember = rememberSimSwitch.isChecked
+                        CallMindBackend.selectSim(callId, option.handle, saveAsDefault = remember) { res ->
+                            if (!res.ok) toast(res.error ?: "Failed to select SIM")
+                        }
+                    }
+                },
+            )
+        }
     }
 
     private fun renderAiBanner(callId: String, showWhenActive: Boolean = true) {

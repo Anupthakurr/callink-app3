@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.telecom.Call
+import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import android.telephony.TelephonyManager
@@ -20,11 +21,67 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass
  */
 class CallCommandController(context: Context) {
     data class Result(val ok: Boolean, val error: String? = null)
+    data class SimOption(val id: String, val label: String, val handle: PhoneAccountHandle)
 
     private val appContext = context.applicationContext
     private val telecomManager = appContext.getSystemService(TelecomManager::class.java)
     private val telephonyManager = appContext.getSystemService(TelephonyManager::class.java)
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    fun availableSimAccounts(): List<SimOption> = runCatching {
+        telecomManager.callCapablePhoneAccounts
+    }.getOrDefault(emptyList()).let(::mapSimOptions)
+
+    fun simOptionsForCall(call: Call): List<SimOption> {
+        val extras = call.details.extras
+        val fromExtras = if (extras != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                extras.getParcelableArrayList(EXTRA_AVAILABLE_ACCOUNTS, PhoneAccountHandle::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                extras.getParcelableArrayList(EXTRA_AVAILABLE_ACCOUNTS)
+            }
+        } else {
+            null
+        }
+        val handles = fromExtras?.takeIf { it.isNotEmpty() }
+            ?: runCatching { telecomManager.callCapablePhoneAccounts }.getOrDefault(emptyList())
+        return mapSimOptions(handles)
+    }
+
+    fun selectPhoneAccount(
+        callId: String,
+        handle: PhoneAccountHandle,
+        callback: (Result) -> Unit,
+    ) = withCall(callId, callback) {
+        it.phoneAccountSelected(handle, false)
+        Result(true)
+    }
+
+    private fun mapSimOptions(handles: List<PhoneAccountHandle>): List<SimOption> {
+        val sorted = handles.sortedBy { handle ->
+            runCatching {
+                telecomManager.getPhoneAccount(handle)?.extras?.getInt(EXTRA_SORT_ORDER, Int.MAX_VALUE)
+                    ?: Int.MAX_VALUE
+            }.getOrDefault(Int.MAX_VALUE)
+        }
+        return sorted.mapIndexed { index, handle ->
+            val rawLabel = runCatching {
+                telecomManager.getPhoneAccount(handle)?.label?.toString()?.trim()
+            }.getOrNull().orEmpty()
+            val label = if (rawLabel.isNotEmpty()) "SIM ${index + 1} · $rawLabel" else "SIM ${index + 1}"
+            SimOption(id = handle.id, label = label, handle = handle)
+        }
+    }
+
+    private fun resolvePhoneAccount(preferredId: String?): PhoneAccountHandle? {
+        val accounts = runCatching { telecomManager.callCapablePhoneAccounts }.getOrDefault(emptyList())
+        val wanted = preferredId?.trim().orEmpty()
+        if (wanted.isNotEmpty()) {
+            accounts.firstOrNull { it.id == wanted }?.let { return it }
+        }
+        return if (accounts.size == 1) accounts.first() else null
+    }
 
     fun dial(
         callId: String,
@@ -32,6 +89,7 @@ class CallCommandController(context: Context) {
         useAi: Boolean = false,
         prompt: String? = null,
         voice: String? = null,
+        phoneAccountId: String? = null,
         callback: (Result) -> Unit,
     ) {
         post(callback) {
@@ -44,9 +102,14 @@ class CallCommandController(context: Context) {
                 return@post Result(false, "emergency_number_not_allowed")
             }
 
+            val extras = Bundle()
+            resolvePhoneAccount(phoneAccountId)?.let { handle ->
+                extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle)
+            }
+
             CallRegistry.reserveOutgoing(callId, clean, useAi, prompt, voice)
             try {
-                telecomManager.placeCall(Uri.fromParts("tel", clean, null), Bundle())
+                telecomManager.placeCall(Uri.fromParts("tel", clean, null), extras)
                 Result(true)
             } catch (e: SecurityException) {
                 CallRegistry.cancelOutgoingReservation(callId)
@@ -166,5 +229,7 @@ class CallCommandController(context: Context) {
         const val TAG = "CallCommandController"
         const val DTMF_TONE_MS = 120L
         const val DTMF_GAP_MS = 70L
+        const val EXTRA_AVAILABLE_ACCOUNTS = "selectPhoneAccountAccounts"
+        const val EXTRA_SORT_ORDER = "android.telecom.extra.SORT_ORDER"
     }
 }

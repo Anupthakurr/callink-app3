@@ -120,6 +120,7 @@ data class AppSettings(
     val restApiEnabled: Boolean = true,
     val restAllowLan: Boolean = false,
     val restPort: Int = DEFAULT_REST_PORT,
+    val preferredPhoneAccountId: String = "",
     val restApiKey: String = "",
     val internalToken: String = "",
 ) {
@@ -139,6 +140,7 @@ data class AppSettings(
         .put("restApiEnabled", restApiEnabled)
         .put("restAllowLan", restAllowLan)
         .put("restPort", restPort)
+        .put("preferredPhoneAccountId", preferredPhoneAccountId.ifBlank { JSONObject.NULL })
 
     companion object {
         const val DEFAULT_MODEL = "gemini-3.8-live"

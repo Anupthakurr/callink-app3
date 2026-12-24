@@ -73,6 +73,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private var setupExpandedOverride = false
     private var bindingSwitches = false
     private var selectedVoice = AppSettings.DEFAULT_VOICE
+    private var selectedSimId = ""
 
     private lateinit var backendDot: View
     private lateinit var backendStatusText: TextView
@@ -114,6 +115,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private lateinit var ownerNameInput: EditText
     private lateinit var ownerAboutInput: EditText
     private lateinit var outboundIntroInput: EditText
+    private lateinit var simPresetRow: LinearLayout
     private lateinit var restEndpointText: TextView
     private lateinit var restEnabledSwitch: Switch
     private lateinit var restLanSwitch: Switch
@@ -282,6 +284,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         ownerNameInput = findViewById(R.id.ownerNameInput)
         ownerAboutInput = findViewById(R.id.ownerAboutInput)
         outboundIntroInput = findViewById(R.id.outboundIntroInput)
+        simPresetRow = findViewById(R.id.simPresetRow)
         restEndpointText = findViewById(R.id.restEndpointText)
         restEnabledSwitch = findViewById(R.id.restEnabledSwitch)
         restLanSwitch = findViewById(R.id.restLanSwitch)
@@ -344,6 +347,25 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         }
     }
 
+    private fun buildSimChips() {
+        simPresetRow.removeAllViews()
+        val sims = CallMindBackend.listSimOptions()
+        simPresetRow.addView(
+            makeChip("Ask every time", selected = selectedSimId.isBlank()) {
+                selectedSimId = ""
+                buildSimChips()
+            },
+        )
+        for (sim in sims) {
+            simPresetRow.addView(
+                makeChip(sim.label, selected = sim.id == selectedSimId) {
+                    selectedSimId = sim.id
+                    buildSimChips()
+                },
+            )
+        }
+    }
+
     private fun makeChip(label: String, selected: Boolean, onClick: () -> Unit): TextView =
         TextView(this).apply {
             text = label
@@ -380,6 +402,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private fun populateSettingsFields() {
         val s = CallMindBackend.settings()
         selectedVoice = s.voice
+        selectedSimId = s.preferredPhoneAccountId
         geminiKeyInput.setText(s.geminiApiKey)
         geminiModelInput.setText(s.geminiModel)
         maxDurationInput.setText(s.maxCallMinutes.toString())
@@ -393,6 +416,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         restApiKeyText.text = s.restApiKey
         syncSwitchStates(s.autoAnswer)
         buildModelAndVoiceChips(s.geminiModel)
+        buildSimChips()
     }
 
     private fun syncSwitchStates(autoAnswer: Boolean) {
@@ -418,6 +442,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             restApiEnabled = restEnabledSwitch.isChecked,
             restAllowLan = restLanSwitch.isChecked,
             restPort = restPortInput.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: AppSettings.DEFAULT_REST_PORT,
+            preferredPhoneAccountId = selectedSimId,
         )
         CallMindBackend.saveSettings(updated)
         LocalBackendService.start(this)

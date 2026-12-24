@@ -36,6 +36,7 @@ class SettingsStore(context: Context) {
             restApiEnabled = prefs.getBoolean(KEY_REST_ENABLED, true),
             restAllowLan = prefs.getBoolean(KEY_REST_ALLOW_LAN, false),
             restPort = prefs.getInt(KEY_REST_PORT, AppSettings.DEFAULT_REST_PORT).coerceIn(1024, 65535),
+            preferredPhoneAccountId = prefs.getString(KEY_PREFERRED_PHONE_ACCOUNT, "").orEmpty(),
             restApiKey = restKey,
             internalToken = internalToken,
         )
@@ -56,7 +57,13 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_REST_ENABLED, settings.restApiEnabled)
             .putBoolean(KEY_REST_ALLOW_LAN, settings.restAllowLan)
             .putInt(KEY_REST_PORT, settings.restPort.coerceIn(1024, 65535))
+            .putString(KEY_PREFERRED_PHONE_ACCOUNT, settings.preferredPhoneAccountId.trim())
             .commit()
+    }
+
+    @Synchronized
+    fun setPreferredPhoneAccountId(accountId: String) {
+        prefs.edit().putString(KEY_PREFERRED_PHONE_ACCOUNT, accountId.trim()).commit()
     }
 
     @Synchronized
@@ -88,6 +95,7 @@ class SettingsStore(context: Context) {
         const val KEY_REST_ENABLED = "rest_enabled"
         const val KEY_REST_ALLOW_LAN = "rest_allow_lan"
         const val KEY_REST_PORT = "rest_port"
+        const val KEY_PREFERRED_PHONE_ACCOUNT = "preferred_phone_account_id"
         const val KEY_REST_API_KEY = "rest_api_key"
         const val KEY_INTERNAL_TOKEN = "internal_token"
     }

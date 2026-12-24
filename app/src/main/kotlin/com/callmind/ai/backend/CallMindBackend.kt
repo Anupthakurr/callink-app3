@@ -165,11 +165,30 @@ object CallMindBackend {
 
     // ---- Call actions ----
 
+    fun listSimOptions(): List<CallCommandController.SimOption> = controller.availableSimAccounts()
+
+    fun simOptionsForCall(call: Call): List<CallCommandController.SimOption> = controller.simOptionsForCall(call)
+
+    fun selectSim(
+        callId: String,
+        handle: android.telecom.PhoneAccountHandle,
+        saveAsDefault: Boolean,
+        callback: (CallCommandController.Result) -> Unit = {},
+    ) {
+        if (saveAsDefault) {
+            settingsStore.setPreferredPhoneAccountId(handle.id)
+        }
+        db.addEvent(callId, "call.sim_selected", mapOf("accountId" to handle.id))
+        controller.selectPhoneAccount(callId, handle, callback)
+        notifyListeners()
+    }
+
     fun placeCall(
         number: String,
         useAi: Boolean,
         prompt: String? = null,
         voice: String? = null,
+        phoneAccountId: String? = null,
         callback: (Boolean, String?, String?) -> Unit, // (ok, callId, error)
     ) {
         val cleanNumber = number.trim()
@@ -204,7 +223,8 @@ object CallMindBackend {
             updateLiveState(AgentLiveState(callId = callId, status = "waiting", audioStatus = "idle"))
         }
 
-        controller.dial(callId, cleanNumber, useAi, record.prompt, record.voice) { result ->
+        val targetAccountId = phoneAccountId?.trim()?.takeIf { it.isNotEmpty() } ?: cfg.preferredPhoneAccountId
+        controller.dial(callId, cleanNumber, useAi, record.prompt, record.voice, targetAccountId) { result ->
             if (!result.ok) {
                 aiRequested.remove(callId)
                 db.updateCallState(callId, "failed", endedAt = Instant.now().toString())
@@ -796,9 +816,11 @@ object CallMindBackend {
             val useAi = body.optBoolean("ai", true)
             val prompt = body.optString("prompt").takeIf { it.isNotBlank() }
             val voice = body.optString("voice").takeIf { it.isNotBlank() }
+            val phoneAccountId = body.optString("phoneAccountId").takeIf { it.isNotBlank() }
+                ?: body.optString("sim").takeIf { it.isNotBlank() }
             var result: Triple<Boolean, String?, String?> = Triple(false, null, "timeout")
             val latch = java.util.concurrent.CountDownLatch(1)
-            placeCall(to, useAi, prompt, voice) { ok, callId, err ->
+            placeCall(to, useAi, prompt, voice, phoneAccountId) { ok, callId, err ->
                 result = Triple(ok, callId, err)
                 latch.countDown()
             }
@@ -825,6 +847,7 @@ object CallMindBackend {
                 ownerAbout = if (body.has("ownerAbout")) body.optString("ownerAbout") else cur.ownerAbout,
                 autoAnswer = if (body.has("autoAnswer")) body.optBoolean("autoAnswer") else cur.autoAnswer,
                 outboundIntro = if (body.has("outboundIntro")) body.optString("outboundIntro") else cur.outboundIntro,
+                preferredPhoneAccountId = if (body.has("preferredPhoneAccountId")) body.optString("preferredPhoneAccountId") else cur.preferredPhoneAccountId,
             )
             saveSettings(updated)
             return EmbeddedHttpServer.HttpResponse.json(200, JSONObject().put("settings", settingsStore.load().toPublicJson()))
