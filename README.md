@@ -2,7 +2,9 @@
 
 **An Android dialer and AI voice calling app with the entire backend embedded inside the APK.**
 
-CallMind AI turns an Android phone's SIM card into an autonomous AI calling assistant—placing goal-driven outbound calls, answering incoming calls with AI, transcribing conversations live, saving structured messages/summaries to on-device SQLite, and exposing an optional local REST API & web console right from the phone. No external server, no PC, no tunnel, and no root required.
+CallMind AI turns an Android phone's SIM card into an autonomous AI calling assistant—placing goal-driven outbound calls, answering incoming calls with AI, handling dual-SIM selection, transcribing conversations live, saving structured messages/summaries to on-device SQLite, and exposing an optional local REST API & web console right from the phone. No external server, no PC, no tunnel, and no root required.
+
+> **Verified on real hardware:** End-to-end tested on a **Redmi Note 12 5G (`22111317I`, Android 14 / dual Jio SIMs)** — embedded backend, shell-UID call audio (`uid=2000`), Dual-SIM dialing, and live Gemini Live calling confirmed working.
 
 ---
 
@@ -15,6 +17,10 @@ CallMind AI turns an Android phone's SIM card into an autonomous AI calling assi
   - **Auto-Answer Mode:** Automatically answer incoming SIM calls after a configurable delay (`0–15s`) and act as your personal receptionist using your name and custom notes.
   - **One-Tap AI Answer:** On the incoming call screen, choose **Answer with AI**, **Answer (You)**, or **Decline**.
   - **Mid-Call Handoff & Takeover:** Tap **Hand to AI** during a live manual call to let the AI take over silently, or tap **Take over** to return call audio back to your handset (`exitBackgroundAudioProcessing`).
+- **Dual-SIM Support**
+  - **In-call SIM picker:** When Android Telecom requests account selection (`STATE_SELECT_PHONE_ACCOUNT`), choose `SIM 1` or `SIM 2` directly inside `InCallActivity`, with a **Remember as default SIM for future calls** toggle.
+  - **Default Calling SIM in Settings:** Pre-select a preferred SIM (`Ask every time`, `SIM 1 · <carrier>`, `SIM 2 · <carrier>`) so AI calls and REST API calls dial immediately without stalling.
+  - Automatically passes `TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE` when a preferred SIM is saved or when only one SIM is installed.
 - **No-SIM AI Test Mode**
   - Run **Test AI on mic & speaker** directly on the phone to verify your Gemini API key, voice, latency, and instructions before dialing a real carrier number.
 - **On-Device SQLite History & Transcripts**
@@ -33,7 +39,7 @@ CallMind AI turns an Android phone's SIM card into an autonomous AI calling assi
 Everything runs inside one Android app process (`com.callmind.ai`) alongside its self-bootstrapped shell-UID audio helper (`callmind_shell`):
 
 ```text
-  Mobile Network (SIM)
+  Mobile Network (SIM 1 / SIM 2)
           │
           ├── Call control (Telecom / CallMindInCallService)
           │         └──▶ CallMindBackend (Foreground Service + SQLite + Orchestrator)
@@ -51,7 +57,8 @@ Everything runs inside one Android app process (`com.callmind.ai`) alongside its
 
 ### How Call Audio Routing Works
 - When a call runs in **AI mode**, `CallMindInCallService` places the call into Android's background audio processing state (`enterBackgroundAudioProcessing()`) so the handset speaker and mic stay silent.
-- A shell-UID worker process (`callmind_shell`, started on-device via Wireless debugging without a PC or root) captures `VOICE_DOWNLINK` (caller audio) and injects AI speech into `AudioDeviceInfo.TYPE_TELEPHONY` (call uplink) as 16 kHz mono 16-bit PCM frames over the authenticated loopback WebSocket (`127.0.0.1:47822`).
+- A detached shell-UID worker process (`callmind_shell`, launched on-device via Wireless debugging with `nohup setsid` and tracked safely via `pidof` — no PC or root needed) captures `VOICE_DOWNLINK` (caller audio) and injects AI speech into `AudioDeviceInfo.TYPE_TELEPHONY` (call uplink) as 16 kHz mono 16-bit PCM frames over the authenticated loopback WebSocket (`127.0.0.1:47822`).
+- Local ADB discovery uses `connectTls()` with a direct `NsdManager` TLS fallback (`_adb-tls-connect._tcp`) so it works reliably across Android 14+ OEM builds.
 - For **manual calls**, background audio processing is skipped so the phone works as a normal dialer.
 
 ---
@@ -59,11 +66,12 @@ Everything runs inside one Android app process (`com.callmind.ai`) alongside its
 ## Screens & Controls
 
 1. **Call & AI (Home Tab)**
-   - **Setup checklist:** Guides through Default phone app, Call audio helper, Gemini API key, and Battery optimization exemption (collapses into a single status bar once ready).
+   - **Setup checklist:** Guides through Default phone app, Call audio helper (with inline failure reason, **Open Developer options**, and **Re-pair** dialogs), Gemini API key, and Battery optimization exemption. Collapses into a single status bar once ready.
    - **Place a call:** Phone number input, AI Call Goal box + quick presets, **AI Call**, **Manual Call**, and **Test AI on mic & speaker**.
    - **Auto-answer switch:** Quick toggle for incoming AI call handling.
 2. **In-Call Screen (`InCallActivity`)**
    - Shows caller number, call timer, Gemini Live & audio status banner, and scrolling **live transcript bubbles**.
+   - **Dual-SIM picker:** Appears automatically when Telecom requires SIM selection, with **Remember as default SIM for future calls**.
    - Incoming ringing actions: **Answer with AI**, **Answer (You)**, **Decline**.
    - Active call actions: **Hand to AI / Take over**, **Hold / Resume**, **DTMF Keypad**, **End call**.
 3. **History Tab & Call Details (`CallDetailActivity`)**
@@ -71,7 +79,7 @@ Everything runs inside one Android app process (`com.callmind.ai`) alongside its
    - View saved AI outcomes/messages (caller name, reason, callback number, urgency), full transcript, and Telecom/AI event log.
 4. **Settings Tab**
    - **Gemini Live AI:** API key, model (`gemini-3.8-live`, `gemini-live-1`, `gemini-2.5-flash-native-audio-preview-09-2025`, or custom), voice (`Kore`, `Puck`, `Charon`, `Fenrir`, `Aoede`), max call duration (`1–30` min).
-   - **Incoming AI Receptionist:** Auto-answer toggle, answer delay (`0–15s`), your name, notes AI may share with callers, and optional outbound opening line.
+   - **Incoming AI Receptionist:** Auto-answer toggle, answer delay (`0–15s`), your name, notes AI may share with callers, optional outbound opening line, and **Calling SIM (Dual-SIM)** selector.
    - **Embedded REST API Backend:** Enable/disable server, allow LAN access (`0.0.0.0`), port, API key copy/rotate, and restart call-audio helper.
 
 ---
@@ -88,10 +96,11 @@ Everything runs inside one Android app process (`com.callmind.ai`) alongside its
 2. Open **CallMind AI** and complete the 4 setup items on the **Call & AI** tab:
    - **1. Default phone app:** Tap **Set** and select **CallMind AI**.
    - **2. Call audio helper:** While on Wi-Fi, tap **Set up**, enable **Developer options → Wireless debugging**, tap **Pair device with pairing code**, and enter the 6-digit code in the notification reply.
-   - **3. Gemini Live API key:** Open **Settings**, paste your Gemini API key, configure your name/voice/model, and tap **Save Settings**.
+   - **3. Gemini Live API key:** Open **Settings**, paste your Gemini API key, configure your name/voice/model (and preferred SIM on dual-SIM phones), and tap **Save Settings**.
    - **4. Background running:** Tap **Allow** to exempt the app from battery sleep so background auto-answer stays active.
 3. *(Xiaomi / MIUI / HyperOS devices)*:
-   - To install via `adb install`, enable **Developer options → Install via USB** (or transfer and tap the APK via File Manager).
+   - To install via `adb install`, enable **Developer options → Install via USB** (keep the phone unlocked to accept the confirmation popup), or copy the APK and install it from File Manager.
+   - Enable **Developer options → USB debugging (Security settings)** or grant `WRITE_SECURE_SETTINGS` once via ADB (`adb shell pm grant com.callmind.ai android.permission.WRITE_SECURE_SETTINGS`) so the app can re-enable Wireless debugging automatically when needed.
    - In App Info → **Battery saver**, select **No restrictions** (and enable **Autostart** if needed) so background calls aren't throttled.
 
 ---
@@ -106,9 +115,9 @@ When enabled in **Settings → Embedded REST API backend** (default port `8787`)
 |---|---|
 | `GET /health` | Public health check (`{"ok":true,"service":"callmind-embedded","version":"1.0.0"}`) |
 | `GET /` | Built-in browser console UI |
-| `GET /v1/status` | Backend, Gemini config, audio helper status, and active call IDs |
+| `GET /v1/status` | Backend, Gemini config, `audioStatus` (`ready` / `stopped` / `setup_required`), and active call IDs |
 | `GET /v1/calls` | List recorded calls (`?limit=50`) |
-| `POST /v1/calls` | Place a call: `{"to":"+919876543210","ai":true,"prompt":"...","voice":"Kore"}` |
+| `POST /v1/calls` | Place a call: `{"to":"+919876543210","ai":true,"prompt":"...","voice":"Kore","phoneAccountId":"..."}` (`sim` alias also accepted) |
 | `GET /v1/calls/:callId` | Call details, transcript, and saved message |
 | `GET /v1/calls/:callId/transcript` | Transcript lines for a call |
 | `GET /v1/calls/:callId/events` | Call lifecycle & AI events |
@@ -120,7 +129,7 @@ When enabled in **Settings → Embedded REST API backend** (default port `8787`)
 | `POST /v1/calls/:callId/agent` | Hand active/ringing call to AI (optional `{"prompt":"..."}`) |
 | `DELETE /v1/calls/:callId/agent` | Stop AI and return call audio to handset |
 | `GET /v1/messages` | List AI-taken messages and outbound summaries (`?limit=50`) |
-| `GET /v1/settings` / `PUT /v1/settings` | Inspect or update AI/assistant settings |
+| `GET /v1/settings` / `PUT /v1/settings` | Inspect or update AI, assistant, and `preferredPhoneAccountId` settings |
 
 ### Example `curl`
 
@@ -137,6 +146,21 @@ curl -X POST http://<PHONE_IP>:8787/v1/calls \
 
 ---
 
+## Troubleshooting
+
+- **Call stays on "Calling..." and the other phone never rings (Dual-SIM):**
+  - Phones with two SIMs and no OS default calling SIM wait in `STATE_SELECT_PHONE_ACCOUNT`. Select **SIM 1** or **SIM 2** in the in-call picker (enable **Remember as default SIM**), or set **Calling SIM (Dual-SIM)** in **Settings**.
+- **Call audio helper shows `Stopped` or fails to start:**
+  - Tap **Start** to see the exact reason dialog. Ensure **Wireless debugging** is turned ON in Developer options and the phone is connected to Wi-Fi.
+  - If you reinstalled the app cleanly or revoked debugging keys, tap **Re-pair** in the dialog and pair once again with a 6-digit code.
+  - Over USB/ADB, you can inspect startup diagnostics in `/data/local/tmp/callmind_shell.log` and `adb logcat -s ShellLauncher CallMindShell CallAudioBridge`.
+- **`INSTALL_FAILED_USER_RESTRICTED` on Xiaomi / MIUI / HyperOS:**
+  - Turn on **Developer options → Install via USB** and keep the phone unlocked to tap **Install** when prompted (or install the APK manually from File Manager).
+- **Audio plays on the handset instead of silently through AI:**
+  - Confirm **CallMind AI** is set as the **Default phone app** (Setup Step 1) and **Call audio helper** shows ready.
+
+---
+
 ## Project Structure
 
 ```text
@@ -148,16 +172,16 @@ app/src/main/kotlin/com/callmind/ai/
 │   ├── LocalMicAudioIo.kt           # Mic/speaker audio loop for No-SIM Test AI mode
 │   └── PcmResampler.kt              # Streaming linear 24 kHz <-> 16 kHz mono PCM resampler
 ├── audio/
-│   ├── CallAudioBridge.kt           # App-to-shell audio lifecycle controller
+│   ├── CallAudioBridge.kt           # App-to-shell audio lifecycle & status checks
 │   ├── CallAudioEngine.kt           # Shell-UID VOICE_DOWNLINK + TYPE_TELEPHONY audio loop
 │   └── MediaStream.kt               # PCM frame constants & control messages
 ├── backend/
 │   ├── CallDatabase.kt              # Embedded SQLite schema (calls, events, transcripts, messages)
-│   ├── CallMindBackend.kt           # In-process backend orchestrator & REST route handlers
+│   ├── CallMindBackend.kt           # In-process backend orchestrator, SIM selection & REST API
 │   ├── EmbeddedHttpServer.kt        # Zero-dependency HTTP/1.1 + WebSocket server
 │   ├── EmbeddedWebSocket.kt         # RFC 6455 frame encoder/decoder
 │   ├── LocalBackendService.kt       # Foreground service keeping backend active
-│   ├── Models.kt                    # Data models & defaults
+│   ├── Models.kt                    # Data models & defaults (incl. preferredPhoneAccountId)
 │   ├── PromptBuilder.kt             # Inbound & outbound AI system prompts
 │   └── SettingsStore.kt             # Private SharedPreferences persistence
 ├── shell/
@@ -165,17 +189,17 @@ app/src/main/kotlin/com/callmind/ai/
 │   ├── CallMindAdbManager.kt        # RSA keypair manager for local ADB
 │   ├── PairingService.kt            # In-notification Wireless debugging pairing flow
 │   ├── ShellClient.kt               # Loopback control socket client (127.0.0.1:47821)
-│   ├── ShellLauncher.kt             # Launches shell-UID audio process without root/PC
+│   ├── ShellLauncher.kt             # pidof/setsid shell launcher + NSD TLS discovery fallback
 │   ├── ShellRuntime.kt              # Shell attribution context for app_process
-│   └── ShellServerMain.kt           # Entry point for callmind_shell process
+│   └── ShellServerMain.kt           # Entry point for callmind_shell process (SO_REUSEADDR)
 ├── telecom/
-│   ├── CallCommandController.kt     # TelecomManager & background audio processing actions
+│   ├── CallCommandController.kt     # TelecomManager, Dual-SIM & audio-processing control
 │   ├── CallMindInCallService.kt     # Default-dialer InCallService integration
 │   ├── CallRegistry.kt              # Active/pending call registry
 │   └── CallStateMapper.kt           # Telecom state mapping
 └── ui/
     ├── CallDetailActivity.kt        # Saved message, transcript & event timeline view
-    ├── InCallActivity.kt            # Ringing/active/test call screen with live transcript
+    ├── InCallActivity.kt            # Ringing/active/test call screen, SIM picker & live transcript
     ├── MainActivity.kt              # Call & AI, History, and Settings tabs
     └── TranscriptRenderer.kt        # Chat bubble transcript renderer
 ```
@@ -207,5 +231,5 @@ gradle testDebugUnitTest assembleDebug
 
 ## Compatibility & Responsible Use
 
-- **Device audio caveat:** Capturing `VOICE_DOWNLINK` and injecting audio into `TYPE_TELEPHONY` depends on Android OEM audio HAL behavior and shell-UID `CAPTURE_AUDIO_OUTPUT` privileges; some manufacturers or OS builds may restrict call-audio injection. Use **Test AI on mic & speaker** first to verify Gemini Live connectivity, then test a call on your target device.
+- **Device audio caveat:** Capturing `VOICE_DOWNLINK` and injecting audio into `TYPE_TELEPHONY` depends on Android OEM audio HAL behavior and shell-UID `CAPTURE_AUDIO_OUTPUT` privileges; some manufacturers or OS builds may restrict call-audio injection. Tested end-to-end on Redmi Note 12 5G (Android 14). Use **Test AI on mic & speaker** first to verify Gemini Live connectivity, then test a call on your target device.
 - **Responsible use:** Ensure you comply with local laws regarding automated phone calls, AI disclosure, and call recording/transcription consent.
