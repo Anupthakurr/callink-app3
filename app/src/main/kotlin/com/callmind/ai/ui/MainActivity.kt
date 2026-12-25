@@ -45,6 +45,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import com.callmind.ai.R
+import com.callmind.ai.BuildConfig
 import com.callmind.ai.audio.CallAudioBridge
 import com.callmind.ai.audio.CallRecorder
 import com.callmind.ai.backend.AppSettings
@@ -53,6 +54,7 @@ import com.callmind.ai.backend.CallRecord
 import com.callmind.ai.backend.KnowledgeDoc
 import com.callmind.ai.backend.KnowledgeExtractor
 import com.callmind.ai.backend.LocalBackendService
+import com.callmind.ai.security.AppSecurity
 import com.callmind.ai.shell.PairingService
 import com.callmind.ai.shell.ShellLauncher
 import com.callmind.ai.telecom.CallRegistry
@@ -246,6 +248,16 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val integrity = AppSecurity.check(this)
+        if (!BuildConfig.DEBUG && integrity.tampered) {
+            AlertDialog.Builder(this, R.style.Cm_Dialog)
+                .setTitle("Security check failed")
+                .setMessage("This build failed integrity verification and cannot run.")
+                .setCancelable(false)
+                .setPositiveButton("Close") { _, _ -> finishAffinity() }
+                .show()
+            return
+        }
         CallMindBackend.initialize(this)
         LocalBackendService.start(this)
         setContentView(R.layout.activity_main)

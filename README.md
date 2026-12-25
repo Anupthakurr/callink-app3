@@ -295,6 +295,27 @@ app/src/main/kotlin/com/callmind/ai/
 
 ---
 
+## Security & Anti-Reverse-Engineering Hardening
+
+No client-side Android APK can be made mathematically impossible to inspect on a rooted device, so GoCall.AI uses layered defense-in-depth to sharply raise the cost of decompilation, tampering, repackaging, and data extraction:
+
+- **R8 Obfuscation & Shrinking (`release`):** Full minification, resource shrinking, `-repackageclasses 'g'`, `-overloadaggressively`, renamed source attributes, and stripped `Log.v/d/i` calls (`app/proguard-rules.pro`). Keeps `ShellServerMain`, Android components, and reflected crypto/PDF/ADB libraries intact.
+- **Android Keystore AES-256-GCM Encryption:** `gemini_api_key`, `rest_api_key`, and `internal_token` are encrypted at rest with a hardware-backed Keystore key (`KeystoreCrypto.kt`, automatic one-way migration from legacy plaintext preferences).
+- **Runtime Integrity & Anti-Tamper (`AppSecurity.kt`):** Verifies package name, optional pinned signing certificate SHA-256 (`EXPECTED_CERT_SHA256`), `FLAG_DEBUGGABLE` tampering, attached debuggers, `/proc/self/status` `TracerPid`, and dynamic instrumentation markers (e.g., Frida/Xposed/Substrate via XOR-obfuscated checks) in release builds. Refuses to start the embedded backend if tampered.
+- **Network & Backup Hardening:** `network_security_config.xml` forces HTTPS/WSS globally and allows cleartext strictly on `127.0.0.1` / `localhost`. `allowBackup="false"`, `fullBackupContent="false"`, and `data_extraction_rules.xml` block cloud/USB extraction of SQLite DB, recordings, and keys.
+- **Externalized Release Signing:** Build a hardened, signature-pinned release APK without committing any keystore or secret:
+
+```powershell
+$env:GOCALL_KEYSTORE_PATH = "C:\path\to\gocall-release.jks"
+$env:GOCALL_KEYSTORE_PASSWORD = "..."
+$env:GOCALL_KEY_ALIAS = "gocall"
+$env:GOCALL_KEY_PASSWORD = "..."
+$env:GOCALL_CERT_SHA256 = "YOUR_SIGNING_CERT_SHA256_HEX"
+gradle assembleRelease
+```
+
+---
+
 ## Build & Test
 
 Requires **JDK 17**, **Gradle 8.11+**, and **Android SDK 35** (`build-tools 35.0.0`).
@@ -314,7 +335,7 @@ gradle testDebugUnitTest assembleDebug
 ```
 
 - Output APK: `app/build/outputs/apk/debug/app-debug.apk`
-- Unit tests (`app/src/test/kotlin/com/callmind/ai/CallMindCoreTest.kt`, **17 tests passing**): covers PCM resampling, Gemini Live setup payloads, prompt construction (including knowledge base grounding & multilingual adaptation), RFC 6455 WebSocket handshake/framing, call state mapping, two-way WAV recording & mix clamping, `.txt`/`.md`/`.csv`/`.json`/`.docx`/`.pdf` document extraction, RMS level metering, and contacts/call-history merging & filtering.
+- Unit tests (`app/src/test/kotlin/com/callmind/ai/CallMindCoreTest.kt`, **18 tests passing**): covers PCM resampling, Gemini Live setup payloads, prompt construction (including knowledge base grounding & multilingual adaptation), RFC 6455 WebSocket handshake/framing, call state mapping, two-way WAV recording & mix clamping, `.txt`/`.md`/`.csv`/`.json`/`.docx`/`.pdf` document extraction, RMS level metering, contacts/call-history merging & filtering, and anti-tamper/integrity security checks.
 
 ---
 

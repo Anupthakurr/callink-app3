@@ -1,27 +1,44 @@
 package com.callmind.ai.backend
 
 import android.content.Context
+import com.callmind.ai.security.KeystoreCrypto
 import java.security.SecureRandom
 import java.util.Base64
 
-/** Local private storage for AI, call assistant, and embedded backend server settings. */
+/** Local private storage for AI, call assistant, and embedded backend server settings.
+ *  Sensitive keys/tokens are encrypted at rest with Android Keystore AES-256-GCM.
+ */
 class SettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("callmind_settings", Context.MODE_PRIVATE)
 
     @Synchronized
     fun load(): AppSettings {
-        var restKey = prefs.getString(KEY_REST_API_KEY, "").orEmpty()
+        val rawRest = prefs.getString(KEY_REST_API_KEY, "").orEmpty()
+        var restKey = KeystoreCrypto.decrypt(rawRest)
         if (restKey.isBlank()) {
             restKey = "cm_" + randomToken(24)
-            prefs.edit().putString(KEY_REST_API_KEY, restKey).apply()
+            prefs.edit().putString(KEY_REST_API_KEY, KeystoreCrypto.encrypt(restKey)).apply()
+        } else if (!KeystoreCrypto.isEncrypted(rawRest)) {
+            prefs.edit().putString(KEY_REST_API_KEY, KeystoreCrypto.encrypt(restKey)).apply()
         }
-        var internalToken = prefs.getString(KEY_INTERNAL_TOKEN, "").orEmpty()
+
+        val rawInternal = prefs.getString(KEY_INTERNAL_TOKEN, "").orEmpty()
+        var internalToken = KeystoreCrypto.decrypt(rawInternal)
         if (internalToken.isBlank()) {
             internalToken = randomToken(32)
-            prefs.edit().putString(KEY_INTERNAL_TOKEN, internalToken).apply()
+            prefs.edit().putString(KEY_INTERNAL_TOKEN, KeystoreCrypto.encrypt(internalToken)).apply()
+        } else if (!KeystoreCrypto.isEncrypted(rawInternal)) {
+            prefs.edit().putString(KEY_INTERNAL_TOKEN, KeystoreCrypto.encrypt(internalToken)).apply()
         }
+
+        val rawGemini = prefs.getString(KEY_GEMINI_API_KEY, "").orEmpty()
+        val geminiKey = KeystoreCrypto.decrypt(rawGemini)
+        if (geminiKey.isNotEmpty() && !KeystoreCrypto.isEncrypted(rawGemini)) {
+            prefs.edit().putString(KEY_GEMINI_API_KEY, KeystoreCrypto.encrypt(geminiKey)).apply()
+        }
+
         return AppSettings(
-            geminiApiKey = prefs.getString(KEY_GEMINI_API_KEY, "").orEmpty(),
+            geminiApiKey = geminiKey,
             geminiModel = prefs.getString(KEY_GEMINI_MODEL, AppSettings.DEFAULT_MODEL)
                 ?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_MODEL,
             voice = prefs.getString(KEY_VOICE, AppSettings.DEFAULT_VOICE)
@@ -47,7 +64,7 @@ class SettingsStore(context: Context) {
     @Synchronized
     fun save(settings: AppSettings) {
         prefs.edit()
-            .putString(KEY_GEMINI_API_KEY, settings.geminiApiKey.trim())
+            .putString(KEY_GEMINI_API_KEY, KeystoreCrypto.encrypt(settings.geminiApiKey.trim()))
             .putString(KEY_GEMINI_MODEL, settings.geminiModel.trim().ifBlank { AppSettings.DEFAULT_MODEL })
             .putString(KEY_VOICE, settings.voice.trim().ifBlank { AppSettings.DEFAULT_VOICE })
             .putString(KEY_DEFAULT_LANGUAGE, AppSettings.languageByCode(settings.defaultLanguage).code)
@@ -88,7 +105,7 @@ class SettingsStore(context: Context) {
     @Synchronized
     fun regenerateRestApiKey(): String {
         val next = "cm_" + randomToken(24)
-        prefs.edit().putString(KEY_REST_API_KEY, next).commit()
+        prefs.edit().putString(KEY_REST_API_KEY, KeystoreCrypto.encrypt(next)).commit()
         return next
     }
 

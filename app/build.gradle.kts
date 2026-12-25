@@ -14,6 +14,45 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        val pinnedCert = (project.findProperty("GOCALL_CERT_SHA256") as? String)
+            ?: System.getenv("GOCALL_CERT_SHA256")
+            ?: ""
+        buildConfigField("String", "EXPECTED_CERT_SHA256", "\"$pinnedCert\"")
+    }
+
+    val keystorePath = System.getenv("GOCALL_KEYSTORE_PATH")
+    val keystorePass = System.getenv("GOCALL_KEYSTORE_PASSWORD")
+    val keyAlias = System.getenv("GOCALL_KEY_ALIAS")
+    val keyPass = System.getenv("GOCALL_KEY_PASSWORD")
+    if (!keystorePath.isNullOrBlank() && !keystorePass.isNullOrBlank() && !keyAlias.isNullOrBlank() && !keyPass.isNullOrBlank()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = keystorePass
+                this.keyAlias = keyAlias
+                keyPassword = keyPass
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            isJniDebuggable = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
+        getByName("debug") {
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures {

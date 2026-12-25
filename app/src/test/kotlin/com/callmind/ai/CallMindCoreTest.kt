@@ -10,6 +10,7 @@ import com.callmind.ai.backend.EmbeddedWebSocket
 import com.callmind.ai.backend.KnowledgeDoc
 import com.callmind.ai.backend.KnowledgeExtractor
 import com.callmind.ai.backend.PromptBuilder
+import com.callmind.ai.security.AppSecurity
 import com.callmind.ai.telecom.CallState
 import com.callmind.ai.telecom.CallStateMapper
 import com.callmind.ai.telecom.PhoneContacts
@@ -408,5 +409,43 @@ class CallMindCoreTest {
         assertEquals(1, PhoneContacts.filterRecents(merged, "mom").size)
         assertEquals("1m 15s", PhoneContacts.formatCallDuration(75L))
         assertEquals("", PhoneContacts.formatCallDuration(0L))
+    }
+
+    @Test
+    fun appSecurityDetectsTamperingDebuggersAndHooks() {
+        assertEquals(0, AppSecurity.parseTracerPid("Name:\tgocall\nTracerPid:\t0\nUid:\t10240"))
+        assertEquals(4242, AppSecurity.parseTracerPid("Name:\tgocall\nTracerPid:\t4242\n"))
+        assertTrue(AppSecurity.containsInstrumentationMarker("7f00-7fff r-xp /data/local/tmp/frida-agent-64.so"))
+        assertTrue(AppSecurity.containsInstrumentationMarker("libsubstrate.so"))
+        assertTrue(!AppSecurity.containsInstrumentationMarker("/system/lib64/libc.so"))
+
+        assertEquals(64, AppSecurity.sha256Hex("gocall".toByteArray()).length)
+
+        val clean = AppSecurity.evaluateIntegrity(
+            isReleaseBuild = true,
+            packageName = "com.callmind.ai",
+            expectedPackageName = "com.callmind.ai",
+            certSha256 = "ABCD",
+            expectedCertSha256 = "abcd",
+            hasDebuggableFlag = false,
+            debuggerAttached = false,
+            tracerPid = 0,
+            instrumentationDetected = false,
+        )
+        assertTrue(!clean.tampered)
+
+        val tampered = AppSecurity.evaluateIntegrity(
+            isReleaseBuild = true,
+            packageName = "com.fake.clone",
+            expectedPackageName = "com.callmind.ai",
+            certSha256 = "DEAD",
+            expectedCertSha256 = "ABCD",
+            hasDebuggableFlag = true,
+            debuggerAttached = true,
+            tracerPid = 999,
+            instrumentationDetected = true,
+        )
+        assertTrue(tampered.tampered)
+        assertEquals(6, tampered.reasons.size)
     }
 }
