@@ -5,6 +5,12 @@
     android:layout_height="match_parent"
     android:background="@color/paper">
 
+    <FrameLayout
+        android:id="@+id/contentHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/paper">
+
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -599,12 +605,11 @@
                             android:background="@drawable/bg_ai_orb"
                             android:elevation="8dp">
 
-                            <ImageView
-                                android:layout_width="36dp"
-                                android:layout_height="36dp"
-                                android:layout_gravity="center"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_studio" />
+                            <com.callmind.ai.ui.VoicePulseView
+                                android:id="@+id/studioWaveView"
+                                android:layout_width="54dp"
+                                android:layout_height="44dp"
+                                android:layout_gravity="center" />
                         </FrameLayout>
                     </FrameLayout>
 
@@ -1599,6 +1604,35 @@
                             android:textSize="13sp" />
                     </LinearLayout>
 
+                    <LinearLayout
+                        android:id="@+id/knowledgeLoadingRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_hero_card"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="12dp"
+                        android:paddingTop="8dp"
+                        android:paddingEnd="12dp"
+                        android:paddingBottom="8dp"
+                        android:visibility="gone">
+
+                        <com.callmind.ai.ui.VoicePulseView
+                            android:id="@+id/knowledgeLoadingWave"
+                            android:layout_width="30dp"
+                            android:layout_height="22dp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="Extracting &amp; tokenizing into ground memory..."
+                            android:textColor="@color/hero_ink"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
                     <TextView
                         android:id="@+id/knowledgeEmptyText"
                         style="@style/Cm.Muted"
@@ -1889,4 +1923,10 @@
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
+    </FrameLayout>
+
+    <include
+        android:id="@+id/launchOverlay"
+        layout="@layout/view_launch_splash"
+        android:visibility="gone" />
 </FrameLayout>

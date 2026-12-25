@@ -135,6 +135,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private lateinit var studioTimerText: TextView
     private lateinit var studioConfigMeta: TextView
     private lateinit var studioOrbRing: View
+    private lateinit var studioWaveView: VoicePulseView
     private lateinit var studioStateText: TextView
     private lateinit var studioErrorText: TextView
     private lateinit var studioMicMeter: ProgressBar
@@ -213,8 +214,15 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private lateinit var knowledgeSummaryText: TextView
     private lateinit var knowledgeBudgetBar: ProgressBar
     private lateinit var uploadKnowledgeButton: Button
+    private lateinit var knowledgeLoadingRow: View
+    private lateinit var knowledgeLoadingWave: VoicePulseView
     private lateinit var knowledgeEmptyText: TextView
     private lateinit var knowledgeDocsContainer: LinearLayout
+    private lateinit var launchOverlay: View
+    private lateinit var launchPulseView: VoicePulseView
+    private lateinit var launchProgressBar: ProgressBar
+    private lateinit var launchStatusText: TextView
+    private var launchFinished = false
     private lateinit var restEndpointText: TextView
     private lateinit var restEnabledSwitch: Switch
     private lateinit var restLanSwitch: Switch
@@ -246,6 +254,9 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         populateSettingsFields()
         applyDialIntent(intent)
         selectTab(Tab.CALL)
+        if (savedInstanceState == null && intent.action != Intent.ACTION_DIAL) {
+            playLaunchAnimation()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -311,11 +322,16 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     }
 
     private fun bindViews() {
-        findViewById<View>(R.id.root).setOnApplyWindowInsetsListener { view, insets ->
+        findViewById<View>(R.id.contentHost).setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
+        launchOverlay = findViewById(R.id.launchOverlay)
+        launchPulseView = findViewById(R.id.launchPulseView)
+        launchProgressBar = findViewById(R.id.launchProgressBar)
+        launchStatusText = findViewById(R.id.launchStatusText)
+        launchOverlay.setOnClickListener { dismissLaunchOverlay() }
 
         backendDot = findViewById(R.id.backendDot)
         backendStatusText = findViewById(R.id.backendStatusText)
@@ -436,6 +452,8 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         knowledgeSummaryText = findViewById(R.id.knowledgeSummaryText)
         knowledgeBudgetBar = findViewById(R.id.knowledgeBudgetBar)
         uploadKnowledgeButton = findViewById(R.id.uploadKnowledgeButton)
+        knowledgeLoadingRow = findViewById(R.id.knowledgeLoadingRow)
+        knowledgeLoadingWave = findViewById<VoicePulseView>(R.id.knowledgeLoadingWave).apply { compact = true }
         knowledgeEmptyText = findViewById(R.id.knowledgeEmptyText)
         knowledgeDocsContainer = findViewById(R.id.knowledgeDocsContainer)
         restEndpointText = findViewById(R.id.restEndpointText)
@@ -592,6 +610,10 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         studioTimerText = findViewById(R.id.studioTimerText)
         studioConfigMeta = findViewById(R.id.studioConfigMeta)
         studioOrbRing = findViewById(R.id.studioOrbRing)
+        studioWaveView = findViewById<VoicePulseView>(R.id.studioWaveView).apply {
+            compact = true
+            energy = 0.42f
+        }
         studioStateText = findViewById(R.id.studioStateText)
         studioErrorText = findViewById(R.id.studioErrorText)
         studioMicMeter = findViewById(R.id.studioMicMeter)
@@ -756,6 +778,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
                     runOnUiThread {
                         if (currentTab == Tab.STUDIO && !studioMuted) {
                             studioMicMeter.progress = (level * 100f).toInt().coerceIn(0, 100)
+                            studioWaveView.energy = (0.45f + level * 0.9f).coerceIn(0.35f, 1.35f)
                         }
                     }
                 }
@@ -767,6 +790,9 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
                     runOnUiThread {
                         if (currentTab == Tab.STUDIO) {
                             studioAiMeter.progress = (level * 100f).toInt().coerceIn(0, 100)
+                            if (level > 0.04f) {
+                                studioWaveView.energy = (0.55f + level * 0.95f).coerceIn(0.45f, 1.35f)
+                            }
                         }
                     }
                 }
@@ -832,11 +858,13 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             studioErrorText.visibility = View.GONE
             if (currentTab == Tab.STUDIO) {
                 startStudioOrbPulse()
+                studioWaveView.energy = if (live) 0.72f else 0.55f
                 studioHandler.removeCallbacks(studioTicker)
                 studioHandler.post(studioTicker)
             }
         } else {
             stopStudioOrbPulse()
+            studioWaveView.energy = 0.36f
             studioMicMeter.progress = 0
             studioAiMeter.progress = 0
             val hadError = isOurState && agent.status == "error" && !agent.error.isNullOrBlank()
@@ -1134,6 +1162,8 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             "${ctx.enabledCount}/${docs.size} active · ~${fmt.format(ctx.totalTokens)} / ${fmt.format(KnowledgeExtractor.MAX_GROUND_TOKENS)} tokens$truncNote"
         uploadKnowledgeButton.isEnabled = !uploadingKnowledge
         uploadKnowledgeButton.text = if (uploadingKnowledge) "Extracting..." else "Upload Document"
+        knowledgeLoadingRow.visibility = if (uploadingKnowledge) View.VISIBLE else View.GONE
+        knowledgeLoadingWave.energy = 0.85f
 
         knowledgeDocsContainer.removeAllViews()
         knowledgeEmptyText.visibility = if (docs.isEmpty()) View.VISIBLE else View.GONE
@@ -1887,8 +1917,53 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     }
 
     override fun onDestroy() {
+        studioHandler.removeCallbacksAndMessages(null)
+        launchPulseView.stopAnimation()
         ioExecutor.shutdownNow()
         super.onDestroy()
+    }
+
+    private fun playLaunchAnimation() {
+        launchFinished = false
+        launchOverlay.visibility = View.VISIBLE
+        launchOverlay.alpha = 1f
+        launchOverlay.scaleX = 1f
+        launchOverlay.scaleY = 1f
+        launchProgressBar.progress = 0
+        launchStatusText.text = "Starting embedded AI engine..."
+        launchPulseView.energy = 0.9f
+        launchPulseView.startAnimation()
+
+        ObjectAnimator.ofInt(launchProgressBar, "progress", 0, 100).apply {
+            duration = 1280L
+            interpolator = AccelerateDecelerateInterpolator()
+            start()
+        }
+        studioHandler.postDelayed({
+            if (!launchFinished) launchStatusText.text = "Mounting grounded memory..."
+        }, 460L)
+        studioHandler.postDelayed({
+            if (!launchFinished) launchStatusText.text = "Voice Studio & dialer ready"
+        }, 940L)
+        studioHandler.postDelayed({ dismissLaunchOverlay() }, 1420L)
+    }
+
+    private fun dismissLaunchOverlay() {
+        if (launchFinished) return
+        launchFinished = true
+        launchOverlay.animate()
+            .alpha(0f)
+            .scaleX(1.05f)
+            .scaleY(1.05f)
+            .setDuration(360L)
+            .setInterpolator(AccelerateDecelerateInterpolator())
+            .withEndAction {
+                launchPulseView.stopAnimation()
+                launchOverlay.visibility = View.GONE
+                launchOverlay.scaleX = 1f
+                launchOverlay.scaleY = 1f
+            }
+            .start()
     }
 
     private fun applyDialIntent(intent: Intent) {
