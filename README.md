@@ -102,6 +102,29 @@ Instead of asking users to **root the phone**, **unlock the bootloader**, **keep
 4. **Loopback Media Stream (`ws://127.0.0.1:47822/v1/device-media`):** `CallAudioEngine` exchanges `20 ms` PCM frames (`640` bytes each) with `CallMindBackend` over a token-authenticated loopback WebSocket. `CallMindBackend` streams them directly to Gemini Live (`WSS`).
 5. **Security & Isolation:** Both internal ports (`47821` and `47822`) listen **only on `127.0.0.1`** and reject requests without the generated internal token. Regular **manual calls** never enter background audio processing and never touch `callmind_shell`.
 
+#### 4. How GoCall.AI Uses `AndroidHiddenApiBypass`
+Starting in **Android 9 (API 28)**, Android's runtime (ART) blocks normal Java reflection on internal, non-SDK ("hidden") framework methods and fields. GoCall.AI includes the open-source **`org.lsposed.hiddenapibypass:hiddenapibypass:6.1`** library (Apache 2.0, published by the LSPosed team — first released April 2021; `6.1` released February 2025).
+
+> **No root or LSPosed app required:** GoCall.AI does **not** install or require LSPosed, Magisk, or root. It only bundles this standalone library on normal, non-rooted phones.
+
+- **How it works:** Android keeps an internal method, `VMRuntime.setHiddenApiExemptions(String[])`, which tells ART to stop blocking hidden-API lookups for specified class prefixes. Because that method is itself hidden, `AndroidHiddenApiBypass` uses low-level JVM/ART internals (such as `sun.misc.Unsafe` / direct method-stub layout) to invoke it and add those prefixes to the current process's allow list.
+- **Calling a hidden API does *not* grant extra permissions:** Real Android security still lives outside the app process (Linux UIDs, SELinux, and system services). `HiddenApiBypass` only unlocks calling internal methods that the app's identity is already permitted to use — which is why `enterBackgroundAudioProcessing()` works only because GoCall.AI is set as the **Default Phone app**, and `VOICE_DOWNLINK` / `TYPE_TELEPHONY` work only inside the user-paired **`shell` (`uid=2000`)** helper.
+- **Exact places GoCall.AI uses it:**
+  - `CallCommandController.kt` — exempts `"Landroid/telecom/Call;"` (once per process) to invoke `Call.enterBackgroundAudioProcessing()` (silences the handset mic/speaker during AI calls) and `Call.exitBackgroundAudioProcessing(boolean)` (returns audio to the handset on **Take over**).
+  - `ShellLauncher.kt` — exempts `"L"` while initializing the local `libadb-android` / Conscrypt Wireless debugging client.
+  - Inside the detached `callmind_shell` (`uid=2000`) process, reflection is also used in `ShellRuntime.kt` (`android.app.ActivityThread` & `ContextWrapper.mBase` to attach a synthetic `com.android.shell` context for `audioserver`) and `CallAudioEngine.kt` (`AudioManager.getDevicesStatic` to locate `AudioDeviceInfo.TYPE_TELEPHONY`).
+
+#### 5. How Future Android Versions Could Stop It — and How Bypass Libraries Adapt
+Because this relies on internal ART behavior and privileged `shell` capabilities rather than guaranteed public SDK APIs, future Android updates can disrupt it in two ways:
+- **Short-term runtime tightening:** Google can close the specific ART/memory mechanism a bypass version uses (Android already logs: `VMRuntime.setHiddenApiExemptions() was called more than once. In a future Android release that will either be no-op or throw an exception.`). When that happens, users who upgrade early may see failures until the library and app are updated.
+- **Locking or removing the underlying feature itself:** Even if a bypass library continues unlocking hidden methods, Android or an OEM could delete `enterBackgroundAudioProcessing()`, tighten `shell` (`uid=2000`) access to `VOICE_DOWNLINK` / `TYPE_TELEPHONY`, or change the audio HAL — which no reflection bypass library can override.
+
+When Google tightens ART itself (rather than removing the target method or `shell` permission), maintainers of `AndroidHiddenApiBypass` typically develop a new workaround by:
+1. **Reading AOSP source code:** Android's core OS (**AOSP**) is open source (`cs.android.com`), so maintainers can inspect both `@hide` APIs and the exact ART hidden-API enforcement code and restriction lists.
+2. **Testing early on Android Developer Previews / Betas:** New Android releases ship publicly months ahead of rollout, allowing maintainers to spot broken assumptions and test updated techniques before general availability.
+3. **Inspecting OEM firmware when needed:** For vendor-specific behavior (e.g., Xiaomi/Samsung changes outside AOSP), developers examine device system framework JARs directly.
+4. **Shipping a new library version:** Updates are published incrementally (e.g., `1.0` → `6.1` across Android 9–15+); GoCall.AI then bumps the dependency and releases an updated APK.
+
 > **Compatibility note:** Because this relies on standard Android `shell` privileges plus OEM audio HAL support for `VOICE_DOWNLINK` / `TYPE_TELEPHONY`, behavior can vary by manufacturer and Android version. End-to-end two-way AI call audio is verified on **Redmi Note 12 5G (`22111317I`, Android 14)**.
 
 ### Call Latency & Real-Time Pipeline
@@ -226,8 +249,10 @@ app/src/main/kotlin/com/callmind/ai/
 │   └── ShellServerMain.kt           # Entry point for callmind_shell process (SO_REUSEADDR)
 ├── telecom/
 │   ├── CallCommandController.kt     # TelecomManager, Dual-SIM & audio-processing control
-│   ├── CallMindInCallService.kt     # Default-dialer InCallService integration
-│   ├── CallRegistry.kt              # Active/pending call registry
+│   ├── CallMindInCallService.kt     # Default-dialer InCallService + CallStyle notification lifecycle
+│   ├── CallNotificationActionReceiver.kt # Background Decline / Hang up notification actions
+│   ├── CallNotificationManager.kt   # CallStyle + fullScreenIntent incoming/ongoing call alerts
+│   ├── CallRegistry.kt              # Active/pending call registry (newest-live primary selector)
 │   ├── CallStateMapper.kt           # Telecom state mapping
 │   ├── PhoneContacts.kt             # On-device contacts & merged call history reader
 │   └── SpamClassifier.kt            # Local manual spam list (Mark Spam / Not Spam)
@@ -290,7 +315,7 @@ gradle testDebugUnitTest assembleDebug
 ```
 
 - Output APK: `app/build/outputs/apk/debug/app-debug.apk`
-- Unit tests (`app/src/test/kotlin/com/callmind/ai/CallMindCoreTest.kt`, **19 tests passing**): covers PCM resampling, Gemini Live setup payloads, prompt construction (including knowledge base grounding & multilingual adaptation), RFC 6455 WebSocket handshake/framing, call state mapping, two-way WAV recording & mix clamping, `.txt`/`.md`/`.csv`/`.json`/`.docx`/`.pdf` document extraction, RMS level metering, contacts/call-history merging & filtering, anti-tamper/integrity security checks, and manual spam list filtering.
+- Unit tests (`app/src/test/kotlin/com/callmind/ai/CallMindCoreTest.kt`, **21 tests passing**): covers PCM resampling, Gemini Live setup payloads, prompt construction (including knowledge base grounding & multilingual adaptation), RFC 6455 WebSocket handshake/framing, call state mapping, two-way WAV recording & mix clamping, `.txt`/`.md`/`.csv`/`.json`/`.docx`/`.pdf` document extraction, RMS level metering, contacts/call-history merging & filtering, anti-tamper/integrity security checks, manual spam list filtering, incoming-call `CallStyle` notification selection, and live-call registry priority.
 
 ---
 
