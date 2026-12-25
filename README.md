@@ -14,6 +14,8 @@ GoCall.AI turns an Android phone's SIM card into an autonomous AI calling assist
 
 ## Features
 
+- **On-Device Contacts Browser**
+  - Tap **Contacts** right beside the phone number field to browse all contacts on the device (`READ_CONTACTS`, stays 100% local on the phone), filter by **All** or **Starred**, search instantly by name or digits, select a contact into the dialer composer, or launch an **AI Call** / **Call** directly from any row.
 - **Make AI Outbound Calls**
   - Dial any phone number with a custom **AI Call Goal** (or one-tap presets like *Book table*, *Order status*, *Reminder*, *Callback*).
   - Once the remote party answers, the embedded Gemini Live agent opens the conversation, handles back-and-forth dialogue with barge-in support, saves a structured outcome (`save_call_summary`), and hangs up politely (`end_call`).

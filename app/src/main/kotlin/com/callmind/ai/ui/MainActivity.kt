@@ -184,6 +184,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private lateinit var stepBattery: Step
 
     private lateinit var numberInput: EditText
+    private lateinit var selectedContactText: TextView
     private lateinit var callGoalInput: EditText
     private lateinit var goalPresetRow: LinearLayout
     private lateinit var autoAnswerSummary: TextView
@@ -387,6 +388,13 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         stepBattery.action.setOnClickListener { requestBatteryExemption() }
 
         numberInput = findViewById(R.id.numberInput)
+        selectedContactText = findViewById(R.id.selectedContactText)
+        findViewById<View>(R.id.openContactsButton).setOnClickListener {
+            val intent = Intent(this, ContactsActivity::class.java)
+                .putExtra(ContactsActivity.EXTRA_INITIAL_GOAL, callGoalInput.text.toString().trim())
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_PICK_CONTACT)
+        }
         callGoalInput = findViewById(R.id.callGoalInput)
         goalPresetRow = findViewById(R.id.goalPresetRow)
         buildGoalPresets()
@@ -1907,8 +1915,22 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     @Deprecated("Minimal activity result callback without AndroidX")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_PICK_KNOWLEDGE_DOC && resultCode == RESULT_OK) {
-            data?.data?.let(::handlePickedKnowledgeUri)
+        if (resultCode != RESULT_OK || data == null) return
+        when (requestCode) {
+            REQ_PICK_KNOWLEDGE_DOC -> data.data?.let(::handlePickedKnowledgeUri)
+            REQ_PICK_CONTACT -> {
+                val number = data.getStringExtra(ContactsActivity.EXTRA_NUMBER).orEmpty()
+                val name = data.getStringExtra(ContactsActivity.EXTRA_NAME).orEmpty()
+                if (number.isNotBlank()) {
+                    numberInput.setText(number)
+                    if (name.isNotBlank() && name != number) {
+                        selectedContactText.text = "Selected contact: $name"
+                        selectedContactText.visibility = View.VISIBLE
+                    } else {
+                        selectedContactText.visibility = View.GONE
+                    }
+                }
+            }
         }
     }
 
@@ -1968,6 +1990,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         const val REQ_NOTIFICATIONS = 2003
         const val REQ_RECORD_AUDIO = 2004
         const val REQ_PICK_KNOWLEDGE_DOC = 2005
+        const val REQ_PICK_CONTACT = 2006
         val TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, HH:mm")
     }
 }

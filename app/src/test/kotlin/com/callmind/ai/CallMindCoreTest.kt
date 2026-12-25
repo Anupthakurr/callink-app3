@@ -11,6 +11,7 @@ import com.callmind.ai.backend.KnowledgeExtractor
 import com.callmind.ai.backend.PromptBuilder
 import com.callmind.ai.telecom.CallState
 import com.callmind.ai.telecom.CallStateMapper
+import com.callmind.ai.telecom.PhoneContacts
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -335,5 +336,21 @@ class CallMindCoreTest {
         val clipped = ByteBuffer.allocate(320).order(ByteOrder.LITTLE_ENDIAN)
         for (i in 0 until 160) clipped.putShort(30_000.toShort())
         assertEquals(1f, LocalMicAudioIo.computeRmsLevel(clipped.array()), 0.0001f)
+    }
+
+    @Test
+    fun phoneContactsHelpersNormalizeInitialsAndFilter() {
+        assertEquals("+919876543210", PhoneContacts.normalizePhone("+91 98765-43210"))
+        assertEquals("AK", PhoneContacts.initialsFor("Anup Kumar"))
+        assertEquals("M", PhoneContacts.initialsFor("Mom"))
+        assertEquals("#", PhoneContacts.initialsFor("   "))
+
+        val contacts = listOf(
+            PhoneContacts.ContactEntry("1", "Mom", "+91 98765 11111", "+919876511111", "Mobile", starred = true),
+            PhoneContacts.ContactEntry("2", "Rohan Sharma", "98765-22222", "9876522222", "Work", starred = false),
+        )
+        assertEquals(1, PhoneContacts.filter(contacts, "", starredOnly = true).size)
+        assertEquals("Rohan Sharma", PhoneContacts.filter(contacts, "rohan").single().name)
+        assertEquals("Mom", PhoneContacts.filter(contacts, "11111").single().name)
     }
 }
