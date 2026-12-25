@@ -79,6 +79,32 @@ Everything runs inside one Android app process (`com.callmind.ai`) alongside its
 - Local ADB discovery uses `connectTls()` with a direct `NsdManager` TLS fallback (`_adb-tls-connect._tcp`) so it works reliably across Android 14+ OEM builds.
 - For **manual calls**, background audio processing is skipped so the phone works as a normal dialer.
 
+### How GoCall.AI Handles Android Call-Audio Restrictions (and Why It Uses Wireless Debugging)
+
+#### 1. The Android Restriction
+Modern Android versions block regular apps from tapping into cellular voice calls directly:
+- Capturing the remote caller's audio (`MediaRecorder.AudioSource.VOICE_DOWNLINK`) requires the privileged **`CAPTURE_AUDIO_OUTPUT`** permission.
+- Routing/injecting synthetic audio into the cellular call uplink (`AudioDeviceInfo.TYPE_TELEPHONY`) requires privileged system/shell audio capabilities (and `MODIFY_PHONE_STATE` for telephony-level control).
+- Normal APK apps cannot be granted these permissions from Play Store or user permission popups — Android reserves them for system components and the **`shell` user (`uid=2000`)**.
+
+#### 2. Why GoCall.AI Uses Built-In Wireless Debugging
+Instead of asking users to **root the phone**, **unlock the bootloader**, **keep a PC plugged in**, or **install a separate helper app**, GoCall.AI uses Android's standard user-authorized **Wireless debugging** (`adbd`) interface on loopback (`127.0.0.1`):
+- **Explicit user consent:** You pair once using Android's own 6-digit pairing code dialog inside Developer options (`PairingService.kt` + `libadb-android`).
+- **One-time pairing, once per reboot on Wi-Fi:** Android stops Wireless debugging and any shell child process on reboot. Reconnecting to Wi-Fi once starts `callmind_shell` again; after that, AI calls work on **mobile data** too until the next reboot.
+- **No PC required:** The app discovers your phone's own TLS ADB endpoint on-device via `connectTls()` with a direct `NsdManager` fallback (`_adb-tls-connect._tcp`).
+- **Optional auto-resume:** Granting `WRITE_SECURE_SETTINGS` once via ADB lets GoCall.AI turn Wireless debugging back on automatically after reboot on supported devices.
+
+#### 3. Step-by-Step How It Works Under the Hood
+1. **Bootstrap (`ShellLauncher.kt`):** After pairing, GoCall.AI connects to its own `adbd` over `127.0.0.1`, cleans up any stale `callmind_shell` process safely via `pidof` (avoiding `pkill -f` self-kill issues on Android 14), and launches `ShellServerMain` via `app_process` + `nohup setsid` running under **`uid=2000` (`shell`)**. Startup diagnostics go to `/data/local/tmp/callmind_shell.log`.
+2. **Authenticated Control Channel (`127.0.0.1:47821`):** `ShellServerMain` binds strictly to loopback (`SO_REUSEADDR`) and accepts newline-delimited JSON commands (`ping`, `start`, `stop`, `exit`) protected by a random per-install token.
+3. **Silent Call Audio Bridge (`CallAudioEngine.kt`):** When an AI call becomes active, `CallMindInCallService` calls `enterBackgroundAudioProcessing()` so the handset speaker/mic stay quiet, and tells `callmind_shell` to open:
+   - `AudioRecord` on **`VOICE_DOWNLINK`** (`16 kHz` mono PCM) to read the remote caller's voice.
+   - `AudioTrack` routed to **`AudioDeviceInfo.TYPE_TELEPHONY`** to inject the AI's voice directly into the call uplink.
+4. **Loopback Media Stream (`ws://127.0.0.1:47822/v1/device-media`):** `CallAudioEngine` exchanges `20 ms` PCM frames (`640` bytes each) with `CallMindBackend` over a token-authenticated loopback WebSocket. `CallMindBackend` streams them directly to Gemini Live (`WSS`).
+5. **Security & Isolation:** Both internal ports (`47821` and `47822`) listen **only on `127.0.0.1`** and reject requests without the generated internal token. Regular **manual calls** never enter background audio processing and never touch `callmind_shell`.
+
+> **Compatibility note:** Because this relies on standard Android `shell` privileges plus OEM audio HAL support for `VOICE_DOWNLINK` / `TYPE_TELEPHONY`, behavior can vary by manufacturer and Android version. End-to-end two-way AI call audio is verified on **Redmi Note 12 5G (`22111317I`, Android 14)**.
+
 ### Call Latency & Real-Time Pipeline
 
 GoCall.AI is architected to eliminate extra server hops and lookup stalls on every turn:
