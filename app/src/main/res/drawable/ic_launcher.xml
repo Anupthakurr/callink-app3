@@ -4,13 +4,29 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Deep Royal Indigo squircle -->
     <path
-        android:fillColor="#1B1D20"
-        android:pathData="M24,0h60c13.3,0 24,10.7 24,24v60c0,13.3 -10.7,24 -24,24H24C10.7,108 0,97.3 0,84V24C0,10.7 10.7,0 24,0z" />
+        android:fillColor="#161C46"
+        android:pathData="M28,0h52c15.46,0 28,12.54 28,28v52c0,15.46 -12.54,28 -28,28H28C12.54,108 0,95.46 0,80V28C0,12.54 12.54,0 28,0z" />
+    <!-- Subtle inner violet glow arc -->
     <path
-        android:fillColor="#6CC28F"
-        android:pathData="M54,28a12,12 0 1,1 0,24a12,12 0 1,1 0,-24z" />
+        android:fillColor="#312E81"
+        android:pathData="M54,16a38,38 0 1,1 0,76a38,38 0 1,1 0,-76z" />
+    <!-- Stylized AI Voice Waveform bars -->
+    <path
+        android:fillColor="#A5B4FC"
+        android:pathData="M30,48c0,-2.21 1.79,-4 4,-4s4,1.79 4,4v12c0,2.21 -1.79,4 -4,4s-4,-1.79 -4,-4z" />
+    <path
+        android:fillColor="#6366F1"
+        android:pathData="M43,36c0,-2.21 1.79,-4 4,-4s4,1.79 4,4v36c0,2.21 -1.79,4 -4,4s-4,-1.79 -4,-4z" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M34,62c0,-4.4 3.6,-8 8,-8h24c4.4,0 8,3.6 8,8v4c0,7.7 -8.9,14 -20,14s-20,-6.3 -20,-14v-4z" />
+        android:pathData="M56,28c0,-2.21 1.79,-4 4,-4s4,1.79 4,4v52c0,2.21 -1.79,4 -4,4s-4,-1.79 -4,-4z" />
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M69,42c0,-2.21 1.79,-4 4,-4s4,1.79 4,4v24c0,2.21 -1.79,4 -4,4s-4,-1.79 -4,-4z" />
+    <!-- Live cyan dot -->
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M78,24a5,5 0 1,1 0,10a5,5 0 1,1 0,-10z" />
 </vector>

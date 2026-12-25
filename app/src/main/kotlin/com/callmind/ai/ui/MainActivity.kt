@@ -1,6 +1,9 @@
 package com.callmind.ai.ui
 
 import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.role.RoleManager
@@ -17,53 +20,76 @@ import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.SeekBar
+import android.widget.Spinner
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import com.callmind.ai.R
 import com.callmind.ai.audio.CallAudioBridge
+import com.callmind.ai.audio.CallRecorder
 import com.callmind.ai.backend.AppSettings
 import com.callmind.ai.backend.CallMindBackend
 import com.callmind.ai.backend.CallRecord
+import com.callmind.ai.backend.KnowledgeDoc
+import com.callmind.ai.backend.KnowledgeExtractor
 import com.callmind.ai.backend.LocalBackendService
 import com.callmind.ai.shell.PairingService
 import com.callmind.ai.shell.ShellLauncher
 import com.callmind.ai.telecom.CallRegistry
+import java.io.File
+import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Listener {
-    private class Step(root: View, number: Int, title: String) {
-        val badge: TextView = root.findViewById(R.id.stepNumber)
+    private class Step(root: View, private val pendingIconRes: Int, title: String) {
+        val iconBox: View = root.findViewById(R.id.stepIconBox)
+        val icon: ImageView = root.findViewById(R.id.stepIcon)
         val status: TextView = root.findViewById(R.id.stepStatus)
         val action: Button = root.findViewById(R.id.stepAction)
 
         init {
-            badge.text = number.toString()
             root.findViewById<TextView>(R.id.stepTitle).text = title
         }
 
         fun render(done: Boolean, statusText: String, actionText: String?) {
             status.text = statusText
-            badge.setBackgroundResource(if (done) R.drawable.step_badge_done else R.drawable.step_badge)
-            badge.setTextColor(badge.context.getColor(if (done) R.color.on_ink else R.color.muted))
+            iconBox.setBackgroundResource(if (done) R.drawable.bg_step_icon_done else R.drawable.bg_step_icon)
+            icon.setImageResource(if (done) R.drawable.ic_check else pendingIconRes)
+            icon.imageTintList = ColorStateList.valueOf(
+                icon.context.getColor(if (done) R.color.live else R.color.accent),
+            )
             action.visibility = if (actionText == null) View.GONE else View.VISIBLE
             if (actionText != null) action.text = actionText
         }
     }
 
-    private enum class Tab { CALL, HISTORY, SETTINGS }
-    private enum class HistoryFilter { ALL, AI, MESSAGES }
+    private enum class Tab { CALL, STUDIO, HISTORY, SETTINGS }
+    private enum class HistoryFilter { ALL, AI, MESSAGES, RECORDINGS }
 
     private var currentTab = Tab.CALL
     private var historyFilter = HistoryFilter.ALL
@@ -72,19 +98,82 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private var audioStarting = false
     private var setupExpandedOverride = false
     private var bindingSwitches = false
+    private var bindingLanguage = false
     private var selectedVoice = AppSettings.DEFAULT_VOICE
+    private var selectedLanguage = AppSettings.DEFAULT_LANGUAGE
     private var selectedSimId = ""
 
     private lateinit var backendDot: View
     private lateinit var backendStatusText: TextView
     private lateinit var activeCallPill: Button
+    private lateinit var tileDialerText: TextView
+    private lateinit var tileAudioText: TextView
+    private lateinit var tileAiText: TextView
+    private lateinit var setupProgressLabel: TextView
+    private lateinit var setupProgressBar: ProgressBar
 
     private lateinit var tabCall: View
+    private lateinit var tabStudio: View
     private lateinit var tabHistory: View
     private lateinit var tabSettings: View
-    private lateinit var navCall: TextView
-    private lateinit var navHistory: TextView
-    private lateinit var navSettings: TextView
+    private lateinit var navCall: View
+    private lateinit var navStudio: View
+    private lateinit var navHistory: View
+    private lateinit var navSettings: View
+    private lateinit var navCallIcon: ImageView
+    private lateinit var navStudioIcon: ImageView
+    private lateinit var navHistoryIcon: ImageView
+    private lateinit var navSettingsIcon: ImageView
+    private lateinit var navCallLabel: TextView
+    private lateinit var navStudioLabel: TextView
+    private lateinit var navHistoryLabel: TextView
+    private lateinit var navSettingsLabel: TextView
+
+    // Voice Studio
+    private lateinit var studioStatusDot: View
+    private lateinit var studioStatusChip: TextView
+    private lateinit var studioTimerText: TextView
+    private lateinit var studioConfigMeta: TextView
+    private lateinit var studioOrbRing: View
+    private lateinit var studioStateText: TextView
+    private lateinit var studioErrorText: TextView
+    private lateinit var studioMicMeter: ProgressBar
+    private lateinit var studioAiMeter: ProgressBar
+    private lateinit var studioPrimaryButton: Button
+    private lateinit var studioMuteButton: Button
+    private lateinit var studioSpeakerButton: Button
+    private lateinit var studioRecordButton: Button
+    private lateinit var studioModeInbound: TextView
+    private lateinit var studioModeOutbound: TextView
+    private lateinit var studioPromptInput: EditText
+    private lateinit var studioPresetRow: LinearLayout
+    private lateinit var studioVoiceRow: LinearLayout
+    private lateinit var studioLanguageText: TextView
+    private lateinit var studioLanguageButton: Button
+    private lateinit var studioTranscriptHint: TextView
+    private lateinit var studioSavedOutputCard: View
+    private lateinit var studioSavedOutputTitle: TextView
+    private lateinit var studioSavedOutputBody: TextView
+    private lateinit var studioTranscriptContainer: LinearLayout
+    private lateinit var studioTextTurnInput: EditText
+    private lateinit var studioSendTextButton: Button
+
+    private var studioMode = "incoming"
+    private var studioMuted = false
+    private var studioSpeakerOn = true
+    private var lastStudioCallId: String? = null
+    private var studioOrbAnimator: ObjectAnimator? = null
+    private val studioHandler = Handler(Looper.getMainLooper())
+    private val lastMicMeterMs = AtomicLong(0L)
+    private val lastAiMeterMs = AtomicLong(0L)
+    private val studioTicker = object : Runnable {
+        override fun run() {
+            renderStudioTimer()
+            if (CallMindBackend.activeTestCallId() != null) {
+                studioHandler.postDelayed(this, 500)
+            }
+        }
+    }
 
     private lateinit var setupReadyBar: View
     private lateinit var setupPanel: View
@@ -102,6 +191,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private lateinit var filterAll: TextView
     private lateinit var filterAi: TextView
     private lateinit var filterMessages: TextView
+    private lateinit var filterRecordings: TextView
     private lateinit var historyEmpty: TextView
     private lateinit var historyContainer: LinearLayout
 
@@ -116,12 +206,23 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private lateinit var ownerAboutInput: EditText
     private lateinit var outboundIntroInput: EditText
     private lateinit var simPresetRow: LinearLayout
+    private lateinit var languageSpinner: Spinner
+    private lateinit var languageSummaryText: TextView
+    private lateinit var callRecordingSwitch: Switch
+    private lateinit var recordingSummaryText: TextView
+    private lateinit var knowledgeSummaryText: TextView
+    private lateinit var knowledgeBudgetBar: ProgressBar
+    private lateinit var uploadKnowledgeButton: Button
+    private lateinit var knowledgeEmptyText: TextView
+    private lateinit var knowledgeDocsContainer: LinearLayout
     private lateinit var restEndpointText: TextView
     private lateinit var restEnabledSwitch: Switch
     private lateinit var restLanSwitch: Switch
     private lateinit var restPortInput: EditText
     private lateinit var restApiKeyText: TextView
 
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private var uploadingKnowledge = false
     private var pendingDial: Pair<String, Boolean>? = null
     private var pendingTestAi = false
     private var wifiDialog: AlertDialog? = null
@@ -162,7 +263,18 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         renderAutoAnswerSummary()
         renderHistory()
         renderRestMeta()
+        renderRecordingSummary()
+        renderKnowledgeBase()
+        renderStudio()
         refreshAudioStatus()
+        CallAudioPlayer.setListener { state ->
+            runOnUiThread {
+                if (state.error != null) toast(state.error)
+                if (currentTab == Tab.HISTORY && historyFilter == HistoryFilter.RECORDINGS) {
+                    updateRecordingPlayerRows(state)
+                }
+            }
+        }
         runCatching {
             getSystemService(ConnectivityManager::class.java).registerNetworkCallback(
                 NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(),
@@ -172,6 +284,10 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     }
 
     override fun onPause() {
+        studioHandler.removeCallbacks(studioTicker)
+        stopStudioOrbPulse()
+        CallAudioPlayer.setListener(null)
+        CallAudioPlayer.stop()
         CallMindBackend.removeListener(this)
         CallRegistry.removeListener(this)
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifiCallback) }
@@ -184,6 +300,9 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         renderSetup()
         renderAutoAnswerSummary()
         renderRestMeta()
+        renderRecordingSummary()
+        renderKnowledgeBase()
+        renderStudio()
         if (currentTab == Tab.HISTORY) renderHistory()
     }
 
@@ -201,19 +320,41 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         backendDot = findViewById(R.id.backendDot)
         backendStatusText = findViewById(R.id.backendStatusText)
         activeCallPill = findViewById(R.id.activeCallPill)
+        tileDialerText = findViewById(R.id.tileDialerText)
+        tileAudioText = findViewById(R.id.tileAudioText)
+        tileAiText = findViewById(R.id.tileAiText)
+        setupProgressLabel = findViewById(R.id.setupProgressLabel)
+        setupProgressBar = findViewById(R.id.setupProgressBar)
         activeCallPill.setOnClickListener {
-            startActivity(Intent(this, InCallActivity::class.java))
+            if (CallRegistry.snapshot().isEmpty() && CallMindBackend.activeTestCallId() != null) {
+                selectTab(Tab.STUDIO)
+            } else {
+                startActivity(Intent(this, InCallActivity::class.java))
+            }
         }
 
         tabCall = findViewById(R.id.tabCall)
+        tabStudio = findViewById(R.id.tabStudio)
         tabHistory = findViewById(R.id.tabHistory)
         tabSettings = findViewById(R.id.tabSettings)
         navCall = findViewById(R.id.navCall)
+        navStudio = findViewById(R.id.navStudio)
         navHistory = findViewById(R.id.navHistory)
         navSettings = findViewById(R.id.navSettings)
+        navCallIcon = findViewById(R.id.navCallIcon)
+        navStudioIcon = findViewById(R.id.navStudioIcon)
+        navHistoryIcon = findViewById(R.id.navHistoryIcon)
+        navSettingsIcon = findViewById(R.id.navSettingsIcon)
+        navCallLabel = findViewById(R.id.navCallLabel)
+        navStudioLabel = findViewById(R.id.navStudioLabel)
+        navHistoryLabel = findViewById(R.id.navHistoryLabel)
+        navSettingsLabel = findViewById(R.id.navSettingsLabel)
         navCall.setOnClickListener { selectTab(Tab.CALL) }
+        navStudio.setOnClickListener { selectTab(Tab.STUDIO) }
         navHistory.setOnClickListener { selectTab(Tab.HISTORY) }
         navSettings.setOnClickListener { selectTab(Tab.SETTINGS) }
+
+        bindStudioViews()
 
         setupReadyBar = findViewById(R.id.setupReadyBar)
         setupPanel = findViewById(R.id.setupPanel)
@@ -221,10 +362,10 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             setupExpandedOverride = !setupExpandedOverride
             renderSetup()
         }
-        stepRole = Step(findViewById(R.id.stepRole), 1, "Default phone app")
-        stepAudio = Step(findViewById(R.id.stepAudio), 2, "Call audio helper")
-        stepGemini = Step(findViewById(R.id.stepGemini), 3, "Gemini Live API key")
-        stepBattery = Step(findViewById(R.id.stepBattery), 4, "Background running")
+        stepRole = Step(findViewById(R.id.stepRole), R.drawable.ic_call, "Default phone app")
+        stepAudio = Step(findViewById(R.id.stepAudio), R.drawable.ic_wave, "Call audio helper")
+        stepGemini = Step(findViewById(R.id.stepGemini), R.drawable.ic_spark, "Gemini Live API key")
+        stepBattery = Step(findViewById(R.id.stepBattery), R.drawable.ic_shield, "Background running")
 
         stepRole.action.setOnClickListener { requestDialerRole() }
         stepAudio.action.setOnClickListener {
@@ -267,11 +408,13 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         filterAll = findViewById(R.id.filterAll)
         filterAi = findViewById(R.id.filterAi)
         filterMessages = findViewById(R.id.filterMessages)
+        filterRecordings = findViewById(R.id.filterRecordings)
         historyEmpty = findViewById(R.id.historyEmpty)
         historyContainer = findViewById(R.id.historyContainer)
         filterAll.setOnClickListener { setHistoryFilter(HistoryFilter.ALL) }
         filterAi.setOnClickListener { setHistoryFilter(HistoryFilter.AI) }
         filterMessages.setOnClickListener { setHistoryFilter(HistoryFilter.MESSAGES) }
+        filterRecordings.setOnClickListener { setHistoryFilter(HistoryFilter.RECORDINGS) }
 
         // Settings
         geminiKeyInput = findViewById(R.id.geminiKeyInput)
@@ -285,11 +428,34 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         ownerAboutInput = findViewById(R.id.ownerAboutInput)
         outboundIntroInput = findViewById(R.id.outboundIntroInput)
         simPresetRow = findViewById(R.id.simPresetRow)
+        languageSpinner = findViewById(R.id.languageSpinner)
+        languageSummaryText = findViewById(R.id.languageSummaryText)
+        setupLanguageSpinner()
+        callRecordingSwitch = findViewById(R.id.callRecordingSwitch)
+        recordingSummaryText = findViewById(R.id.recordingSummaryText)
+        knowledgeSummaryText = findViewById(R.id.knowledgeSummaryText)
+        knowledgeBudgetBar = findViewById(R.id.knowledgeBudgetBar)
+        uploadKnowledgeButton = findViewById(R.id.uploadKnowledgeButton)
+        knowledgeEmptyText = findViewById(R.id.knowledgeEmptyText)
+        knowledgeDocsContainer = findViewById(R.id.knowledgeDocsContainer)
         restEndpointText = findViewById(R.id.restEndpointText)
         restEnabledSwitch = findViewById(R.id.restEnabledSwitch)
         restLanSwitch = findViewById(R.id.restLanSwitch)
         restPortInput = findViewById(R.id.restPortInput)
         restApiKeyText = findViewById(R.id.restApiKeyText)
+
+        callRecordingSwitch.setOnCheckedChangeListener { _, checked ->
+            if (bindingSwitches) return@setOnCheckedChangeListener
+            CallMindBackend.setCallRecordingEnabled(checked)
+            renderRecordingSummary()
+            toast(if (checked) "Call recording ON" else "Call recording OFF")
+        }
+        findViewById<Button>(R.id.openRecordingsButton).setOnClickListener {
+            selectTab(Tab.HISTORY)
+            setHistoryFilter(HistoryFilter.RECORDINGS)
+        }
+        uploadKnowledgeButton.setOnClickListener { openKnowledgeFilePicker() }
+        findViewById<Button>(R.id.openKnowledgeWebButton).setOnClickListener { openKnowledgeWebUi() }
 
         settingsAutoAnswerSwitch.setOnCheckedChangeListener { _, checked ->
             if (bindingSwitches) return@setOnCheckedChangeListener
@@ -371,7 +537,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             text = label
             textSize = 12f
             setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
-            setTextColor(getColor(if (selected) R.color.on_ink else R.color.ink))
+            setTextColor(getColor(if (selected) R.color.hero_ink else R.color.ink))
             setPadding(dp(12), dp(6), dp(12), dp(6))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -385,23 +551,461 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private fun selectTab(tab: Tab) {
         currentTab = tab
         tabCall.visibility = if (tab == Tab.CALL) View.VISIBLE else View.GONE
+        tabStudio.visibility = if (tab == Tab.STUDIO) View.VISIBLE else View.GONE
         tabHistory.visibility = if (tab == Tab.HISTORY) View.VISIBLE else View.GONE
         tabSettings.visibility = if (tab == Tab.SETTINGS) View.VISIBLE else View.GONE
 
-        navCall.setTextColor(getColor(if (tab == Tab.CALL) R.color.ink else R.color.muted))
-        navHistory.setTextColor(getColor(if (tab == Tab.HISTORY) R.color.ink else R.color.muted))
-        navSettings.setTextColor(getColor(if (tab == Tab.SETTINGS) R.color.ink else R.color.muted))
+        navCall.setBackgroundResource(if (tab == Tab.CALL) R.drawable.bg_nav_pill_active else 0)
+        navStudio.setBackgroundResource(if (tab == Tab.STUDIO) R.drawable.bg_nav_pill_active else 0)
+        navHistory.setBackgroundResource(if (tab == Tab.HISTORY) R.drawable.bg_nav_pill_active else 0)
+        navSettings.setBackgroundResource(if (tab == Tab.SETTINGS) R.drawable.bg_nav_pill_active else 0)
 
+        val callTint = ColorStateList.valueOf(getColor(if (tab == Tab.CALL) R.color.nav_active_text else R.color.muted))
+        val studioTint = ColorStateList.valueOf(getColor(if (tab == Tab.STUDIO) R.color.nav_active_text else R.color.muted))
+        val histTint = ColorStateList.valueOf(getColor(if (tab == Tab.HISTORY) R.color.nav_active_text else R.color.muted))
+        val setTint = ColorStateList.valueOf(getColor(if (tab == Tab.SETTINGS) R.color.nav_active_text else R.color.muted))
+        navCallIcon.imageTintList = callTint
+        navCallLabel.setTextColor(callTint)
+        navStudioIcon.imageTintList = studioTint
+        navStudioLabel.setTextColor(studioTint)
+        navHistoryIcon.imageTintList = histTint
+        navHistoryLabel.setTextColor(histTint)
+        navSettingsIcon.imageTintList = setTint
+        navSettingsLabel.setTextColor(setTint)
+
+        if (tab == Tab.STUDIO) renderStudio()
+        if (tab != Tab.STUDIO) stopStudioOrbPulse()
         if (tab == Tab.HISTORY) renderHistory()
         if (tab == Tab.SETTINGS) {
             populateSettingsFields()
             renderRestMeta()
+            renderRecordingSummary()
+            renderKnowledgeBase()
+        }
+    }
+
+    // ---- In-App Voice Studio ----
+
+    private fun bindStudioViews() {
+        studioStatusDot = findViewById(R.id.studioStatusDot)
+        studioStatusChip = findViewById(R.id.studioStatusChip)
+        studioTimerText = findViewById(R.id.studioTimerText)
+        studioConfigMeta = findViewById(R.id.studioConfigMeta)
+        studioOrbRing = findViewById(R.id.studioOrbRing)
+        studioStateText = findViewById(R.id.studioStateText)
+        studioErrorText = findViewById(R.id.studioErrorText)
+        studioMicMeter = findViewById(R.id.studioMicMeter)
+        studioAiMeter = findViewById(R.id.studioAiMeter)
+        studioPrimaryButton = findViewById(R.id.studioPrimaryButton)
+        studioMuteButton = findViewById(R.id.studioMuteButton)
+        studioSpeakerButton = findViewById(R.id.studioSpeakerButton)
+        studioRecordButton = findViewById(R.id.studioRecordButton)
+        studioModeInbound = findViewById(R.id.studioModeInbound)
+        studioModeOutbound = findViewById(R.id.studioModeOutbound)
+        studioPromptInput = findViewById(R.id.studioPromptInput)
+        studioPresetRow = findViewById(R.id.studioPresetRow)
+        studioVoiceRow = findViewById(R.id.studioVoiceRow)
+        studioLanguageText = findViewById(R.id.studioLanguageText)
+        studioLanguageButton = findViewById(R.id.studioLanguageButton)
+        studioTranscriptHint = findViewById(R.id.studioTranscriptHint)
+        studioSavedOutputCard = findViewById(R.id.studioSavedOutputCard)
+        studioSavedOutputTitle = findViewById(R.id.studioSavedOutputTitle)
+        studioSavedOutputBody = findViewById(R.id.studioSavedOutputBody)
+        studioTranscriptContainer = findViewById(R.id.studioTranscriptContainer)
+        studioTextTurnInput = findViewById(R.id.studioTextTurnInput)
+        studioSendTextButton = findViewById(R.id.studioSendTextButton)
+
+        studioModeInbound.setOnClickListener {
+            studioMode = "incoming"
+            buildStudioScenarioChips()
+            renderStudio()
+        }
+        studioModeOutbound.setOnClickListener {
+            studioMode = "outgoing"
+            buildStudioScenarioChips()
+            renderStudio()
+        }
+        studioPrimaryButton.setOnClickListener {
+            if (CallMindBackend.activeTestCallId() != null) {
+                CallMindBackend.stopTestAiSession()
+                studioMicMeter.progress = 0
+                studioAiMeter.progress = 0
+                renderStudio()
+            } else {
+                requestOrStartStudioSession()
+            }
+        }
+        studioMuteButton.setOnClickListener {
+            studioMuted = !studioMuted
+            CallMindBackend.setTestMicMuted(studioMuted)
+            if (studioMuted) studioMicMeter.progress = 0
+            renderStudioControls()
+        }
+        studioSpeakerButton.setOnClickListener {
+            studioSpeakerOn = !studioSpeakerOn
+            CallMindBackend.setTestSpeakerphone(studioSpeakerOn)
+            renderStudioControls()
+        }
+        studioRecordButton.setOnClickListener {
+            val next = !CallMindBackend.settings().callRecordingEnabled
+            CallMindBackend.setCallRecordingEnabled(next)
+            renderRecordingSummary()
+            renderStudioControls()
+            toast(if (next) "Recording ON for next test call" else "Recording OFF")
+        }
+        studioLanguageButton.setOnClickListener { showStudioLanguageDialog() }
+        studioSendTextButton.setOnClickListener {
+            val text = studioTextTurnInput.text.toString().trim()
+            if (text.isEmpty()) return@setOnClickListener
+            if (CallMindBackend.activeTestCallId() == null) {
+                toast("Start a voice test session first")
+                return@setOnClickListener
+            }
+            if (CallMindBackend.sendTestUserText(text)) {
+                studioTextTurnInput.setText("")
+            } else {
+                toast("AI is still connecting—try again in a moment")
+            }
+        }
+        buildStudioScenarioChips()
+        buildStudioVoiceChips()
+    }
+
+    private fun buildStudioScenarioChips() {
+        val presets = if (studioMode == "outgoing") {
+            listOf(
+                "Book table" to "Ask to book a table for 2 tonight at 8 PM and confirm the booking name.",
+                "Pricing pitch" to "Call the prospect, share pricing strictly from the knowledge base, and ask if they want a demo.",
+                "Order status" to "Ask for the current status and expected delivery time of my recent order.",
+                "Hinglish test" to "Greet naturally and switch smoothly between Hindi and English while confirming tomorrow's appointment.",
+            )
+        } else {
+            listOf(
+                "Use Config" to "",
+                "Pricing QA" to "Answer caller questions about pricing, plans, and menus strictly from the business knowledge base.",
+                "Refund policy" to "Help the caller with refund, cancellation, and support policy questions using the knowledge base.",
+                "Urgent msg" to "Act as a receptionist. Ask caller name, reason, callback number, and urgency, then save the message.",
+                "Hinglish QA" to "Greet warmly and adapt naturally if the caller speaks Hindi, English, Hinglish, or Maithili.",
+            )
+        }
+        studioPresetRow.removeAllViews()
+        for ((label, prompt) in presets) {
+            studioPresetRow.addView(
+                makeChip(label, selected = false) {
+                    studioPromptInput.setText(prompt)
+                },
+            )
+        }
+    }
+
+    private fun buildStudioVoiceChips() {
+        val activeVoice = CallMindBackend.settings().voice
+        studioVoiceRow.removeAllViews()
+        for (voice in AppSettings.PRESET_VOICES) {
+            studioVoiceRow.addView(
+                makeChip(voice, selected = voice == activeVoice) {
+                    CallMindBackend.setVoice(voice)
+                    selectedVoice = voice
+                    buildStudioVoiceChips()
+                    renderStudio()
+                    toast("Studio voice set to $voice")
+                },
+            )
+        }
+    }
+
+    private fun showStudioLanguageDialog() {
+        val options = AppSettings.PRESET_LANGUAGES
+        val labels = options.map { it.label }.toTypedArray()
+        val curCode = CallMindBackend.settings().defaultLanguage
+        val checkedIdx = options.indexOfFirst { it.code == curCode }.coerceAtLeast(0)
+        AlertDialog.Builder(this, R.style.Cm_Dialog)
+            .setTitle("AI Starting Language")
+            .setSingleChoiceItems(labels, checkedIdx) { dialog, which ->
+                val chosen = options[which]
+                selectedLanguage = chosen.code
+                CallMindBackend.setDefaultLanguage(chosen.code)
+                renderStudio()
+                dialog.dismiss()
+                toast("AI starting language: ${chosen.label}")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun requestOrStartStudioSession() {
+        if (!CallMindBackend.settings().geminiConfigured) {
+            toast("Add your Gemini API key in Config first")
+            selectTab(Tab.SETTINGS)
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingTestAi = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_RECORD_AUDIO)
+            return
+        }
+        val prompt = studioPromptInput.text.toString().trim().takeIf { it.isNotEmpty() }
+        studioErrorText.visibility = View.GONE
+        CallMindBackend.startTestAiSession(
+            prompt = prompt,
+            directionMode = studioMode,
+            onInputLevel = { level ->
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastMicMeterMs.get() > 60L) {
+                    lastMicMeterMs.set(now)
+                    runOnUiThread {
+                        if (currentTab == Tab.STUDIO && !studioMuted) {
+                            studioMicMeter.progress = (level * 100f).toInt().coerceIn(0, 100)
+                        }
+                    }
+                }
+            },
+            onOutputLevel = { level ->
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastAiMeterMs.get() > 60L) {
+                    lastAiMeterMs.set(now)
+                    runOnUiThread {
+                        if (currentTab == Tab.STUDIO) {
+                            studioAiMeter.progress = (level * 100f).toInt().coerceIn(0, 100)
+                        }
+                    }
+                }
+            },
+        ) { ok, callId, err ->
+            runOnUiThread {
+                if (ok && callId != null) {
+                    lastStudioCallId = callId
+                    CallMindBackend.setTestMicMuted(studioMuted)
+                    CallMindBackend.setTestSpeakerphone(studioSpeakerOn)
+                    studioHandler.removeCallbacks(studioTicker)
+                    studioHandler.post(studioTicker)
+                } else {
+                    studioErrorText.visibility = View.VISIBLE
+                    studioErrorText.text = err ?: "Could not start Voice Studio session"
+                }
+                renderStudio()
+            }
+        }
+    }
+
+    private fun renderStudio() {
+        if (!::studioStatusChip.isInitialized) return
+        val s = CallMindBackend.settings()
+        val lang = AppSettings.languageByCode(s.defaultLanguage)
+        val kb = CallMindBackend.knowledgeContext()
+        val docLabel = if (kb.enabledCount == 1) "1 doc" else "${kb.enabledCount} docs"
+        studioConfigMeta.text = "${s.voice} · ${lang.promptName} · $docLabel grounded"
+        studioLanguageText.text = lang.label
+
+        studioModeInbound.setBackgroundResource(if (studioMode == "incoming") R.drawable.bg_chip_selected else R.drawable.bg_chip)
+        studioModeInbound.setTextColor(getColor(if (studioMode == "incoming") R.color.hero_ink else R.color.ink))
+        studioModeOutbound.setBackgroundResource(if (studioMode == "outgoing") R.drawable.bg_chip_selected else R.drawable.bg_chip)
+        studioModeOutbound.setTextColor(getColor(if (studioMode == "outgoing") R.color.hero_ink else R.color.ink))
+
+        buildStudioVoiceChips()
+        renderStudioControls()
+
+        val activeId = CallMindBackend.activeTestCallId()
+        val agent = CallMindBackend.liveAgentState
+        val isStudioActive = activeId != null
+        val isOurState = agent.isTestCall && (agent.callId == activeId || agent.callId == lastStudioCallId)
+
+        if (isStudioActive) {
+            val connecting = isOurState && agent.status == "connecting"
+            val live = isOurState && agent.status == "live"
+            studioStatusChip.text = when {
+                live -> "LIVE SESSION"
+                connecting -> "CONNECTING"
+                else -> "STARTING"
+            }
+            studioStatusDot.backgroundTintList = ColorStateList.valueOf(
+                getColor(if (live) R.color.live else R.color.ring),
+            )
+            studioStateText.text = when {
+                live -> "Speak naturally — barge-in is live"
+                connecting -> "Connecting to Gemini Live (${s.geminiModel})..."
+                else -> "Opening microphone & speaker..."
+            }
+            studioPrimaryButton.text = "End Voice Test"
+            studioPrimaryButton.setBackgroundResource(R.drawable.btn_end)
+            studioTranscriptHint.text = "Live"
+            studioErrorText.visibility = View.GONE
+            if (currentTab == Tab.STUDIO) {
+                startStudioOrbPulse()
+                studioHandler.removeCallbacks(studioTicker)
+                studioHandler.post(studioTicker)
+            }
+        } else {
+            stopStudioOrbPulse()
+            studioMicMeter.progress = 0
+            studioAiMeter.progress = 0
+            val hadError = isOurState && agent.status == "error" && !agent.error.isNullOrBlank()
+            studioStatusChip.text = when {
+                hadError -> "ERROR"
+                isOurState && agent.status == "ended" -> "ENDED"
+                else -> "STUDIO READY"
+            }
+            studioStatusDot.backgroundTintList = ColorStateList.valueOf(
+                getColor(if (hadError) R.color.bad else R.color.accent_cyan),
+            )
+            studioStateText.text = when {
+                hadError -> "Test stopped"
+                isOurState && agent.status == "ended" -> "Session finished — tap to test again"
+                !s.geminiConfigured -> "Add your Gemini API key in Config to start"
+                else -> "Test your AI call right inside the app"
+            }
+            studioErrorText.visibility = if (hadError) View.VISIBLE else View.GONE
+            if (hadError) studioErrorText.text = agent.error
+            studioPrimaryButton.text = "Start Voice Test (No SIM)"
+            studioPrimaryButton.setBackgroundResource(R.drawable.btn_ai)
+            studioTranscriptHint.text = if (lastStudioCallId != null) "Last run" else "Ready"
+        }
+
+        val displayCallId = activeId ?: lastStudioCallId
+        val lines = if (displayCallId != null) CallMindBackend.getTranscript(displayCallId) else emptyList()
+        TranscriptRenderer.render(
+            context = this,
+            container = studioTranscriptContainer,
+            lines = lines,
+            emptyLabel = if (isStudioActive) "Say hello or type a test question below..." else "Start a session to test live conversation, voice, knowledge base, and language switching.",
+            darkSurface = false,
+        )
+
+        val saved = displayCallId?.let { CallMindBackend.getMessage(it) }
+        if (saved != null) {
+            studioSavedOutputCard.visibility = View.VISIBLE
+            studioSavedOutputTitle.text = if (saved.direction == "outgoing") "AI Call Summary Saved" else "AI Message Saved"
+            val parts = buildList {
+                saved.callerName?.takeIf { it.isNotBlank() }?.let { add("Name: $it") }
+                (saved.reason ?: saved.outcome)?.takeIf { it.isNotBlank() }?.let { add(it) }
+                saved.callbackNumber?.takeIf { it.isNotBlank() }?.let { add("Callback: $it") }
+                add("Urgency: ${saved.urgency.uppercase()}")
+            }
+            studioSavedOutputBody.text = parts.joinToString("\n")
+        } else {
+            studioSavedOutputCard.visibility = View.GONE
+        }
+        renderStudioTimer()
+    }
+
+    private fun renderStudioControls() {
+        studioMuteButton.text = if (studioMuted) "Mic: MUTED" else "Mic: ON"
+        studioSpeakerButton.text = if (studioSpeakerOn) "Speaker" else "Earpiece"
+        val recOn = CallMindBackend.settings().callRecordingEnabled
+        studioRecordButton.text = if (recOn) "Rec: ON" else "Rec: OFF"
+        val active = CallMindBackend.activeTestCallId() != null
+        studioSendTextButton.isEnabled = active
+        studioSendTextButton.alpha = if (active) 1f else 0.55f
+    }
+
+    private fun renderStudioTimer() {
+        if (!::studioTimerText.isInitialized) return
+        val started = CallMindBackend.activeTestStartedAtMs()
+        if (started <= 0L || CallMindBackend.activeTestCallId() == null) {
+            studioTimerText.text = "00:00"
+            return
+        }
+        val elapsedSec = ((System.currentTimeMillis() - started) / 1000L).coerceAtLeast(0L)
+        studioTimerText.text = String.format(Locale.US, "%02d:%02d", elapsedSec / 60L, elapsedSec % 60L)
+    }
+
+    private fun startStudioOrbPulse() {
+        if (studioOrbAnimator?.isRunning == true) return
+        studioOrbAnimator = ObjectAnimator.ofPropertyValuesHolder(
+            studioOrbRing,
+            PropertyValuesHolder.ofFloat(View.SCALE_X, 0.9f, 1.18f),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.9f, 1.18f),
+            PropertyValuesHolder.ofFloat(View.ALPHA, 0.8f, 0.2f),
+        ).apply {
+            duration = 1250L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+            start()
+        }
+    }
+
+    private fun stopStudioOrbPulse() {
+        studioOrbAnimator?.cancel()
+        studioOrbAnimator = null
+        if (::studioOrbRing.isInitialized) {
+            studioOrbRing.scaleX = 1f
+            studioOrbRing.scaleY = 1f
+            studioOrbRing.alpha = 0.55f
+        }
+    }
+
+    private fun setupLanguageSpinner() {
+        val options = AppSettings.PRESET_LANGUAGES
+        val adapter = object : ArrayAdapter<String>(
+            this,
+            android.R.layout.simple_spinner_item,
+            options.map { it.label },
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(4), dp(4), dp(4), dp(4))
+                }
+                row.addView(
+                    textView(options[position].label, 14f, R.color.ink, bold = false).apply {
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    },
+                )
+                row.addView(
+                    textView("▾", 14f, R.color.muted).apply {
+                        setPadding(dp(8), 0, dp(2), 0)
+                    },
+                )
+                return row
+            }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val opt = options[position]
+                val isSelected = opt.code == selectedLanguage
+                return TextView(context).apply {
+                    text = opt.label
+                    textSize = 14f
+                    setTextColor(getColor(if (isSelected) R.color.accent else R.color.ink))
+                    if (isSelected) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setBackgroundColor(getColor(if (isSelected) R.color.accent_soft else R.color.surface))
+                    setPadding(dp(16), dp(12), dp(16), dp(12))
+                }
+            }
+        }
+        languageSpinner.adapter = adapter
+        languageSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (bindingLanguage) return
+                val chosen = options[position]
+                if (chosen.code != selectedLanguage) {
+                    selectedLanguage = chosen.code
+                    CallMindBackend.setDefaultLanguage(chosen.code)
+                    renderLanguageSummary()
+                    toast("AI starting language: ${chosen.label}")
+                }
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+    }
+
+    private fun renderLanguageSummary() {
+        val lang = AppSettings.languageByCode(selectedLanguage)
+        languageSummaryText.text = if (lang.code == "auto") {
+            "Auto-Detect · mirrors caller's language"
+        } else {
+            "Starts in ${lang.promptName} · adapts live"
         }
     }
 
     private fun populateSettingsFields() {
         val s = CallMindBackend.settings()
         selectedVoice = s.voice
+        selectedLanguage = s.defaultLanguage
         selectedSimId = s.preferredPhoneAccountId
         geminiKeyInput.setText(s.geminiApiKey)
         geminiModelInput.setText(s.geminiModel)
@@ -415,8 +1019,18 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         restPortInput.setText(s.restPort.toString())
         restApiKeyText.text = s.restApiKey
         syncSwitchStates(s.autoAnswer)
+        bindingSwitches = true
+        callRecordingSwitch.isChecked = s.callRecordingEnabled
+        bindingSwitches = false
         buildModelAndVoiceChips(s.geminiModel)
         buildSimChips()
+        val langIdx = AppSettings.PRESET_LANGUAGES.indexOfFirst { it.code == selectedLanguage }.coerceAtLeast(0)
+        bindingLanguage = true
+        languageSpinner.setSelection(langIdx, false)
+        bindingLanguage = false
+        renderLanguageSummary()
+        renderRecordingSummary()
+        renderKnowledgeBase()
     }
 
     private fun syncSwitchStates(autoAnswer: Boolean) {
@@ -433,6 +1047,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             geminiApiKey = geminiKeyInput.text.toString().trim(),
             geminiModel = geminiModelInput.text.toString().trim().ifBlank { AppSettings.DEFAULT_MODEL },
             voice = selectedVoice,
+            defaultLanguage = selectedLanguage,
             maxCallMinutes = maxDurationInput.text.toString().toIntOrNull()?.coerceIn(1, 30) ?: 5,
             autoAnswer = settingsAutoAnswerSwitch.isChecked,
             autoAnswerDelaySec = autoDelayInput.text.toString().toIntOrNull()?.coerceIn(0, 15) ?: 1,
@@ -443,6 +1058,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             restAllowLan = restLanSwitch.isChecked,
             restPort = restPortInput.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: AppSettings.DEFAULT_REST_PORT,
             preferredPhoneAccountId = selectedSimId,
+            callRecordingEnabled = callRecordingSwitch.isChecked,
         )
         CallMindBackend.saveSettings(updated)
         LocalBackendService.start(this)
@@ -474,20 +1090,275 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
 
     private fun renderAutoAnswerSummary() {
         val s = CallMindBackend.settings()
+        val kb = CallMindBackend.knowledgeContext()
+        val kbNote = if (kb.enabledCount > 0) {
+            val docWord = if (kb.enabledCount == 1) "doc" else "docs"
+            " · ${kb.enabledCount} $docWord grounded"
+        } else {
+            ""
+        }
         autoAnswerSummary.text = when {
             !s.geminiConfigured -> "Add Gemini API key in Settings to enable."
-            s.autoAnswer -> "ON · Answering after ${s.autoAnswerDelaySec}s using voice ${s.voice}."
-            else -> "OFF · You can still tap \"Answer with AI\" on any call."
+            s.autoAnswer -> "ON · Answering after ${s.autoAnswerDelaySec}s using voice ${s.voice}$kbNote."
+            else -> "OFF · You can still tap \"Answer with AI\" on any call$kbNote."
         }
     }
 
     private fun renderRestMeta() {
         val endpoint = CallMindBackend.restServerEndpoint()
         restEndpointText.text = if (endpoint != null) {
-            "Listening at $endpoint (GET /health, /v1/calls, /v1/messages)"
+            "Listening at $endpoint (Web UI at /, plus /v1/calls, /v1/messages, /v1/recordings, /v1/knowledge)"
         } else {
             "REST API server is stopped."
         }
+    }
+
+    private fun renderRecordingSummary() {
+        val (count, totalBytes) = CallMindBackend.recordingsSummary()
+        val enabled = CallMindBackend.settings().callRecordingEnabled
+        val stateWord = if (enabled) "ON" else "OFF"
+        val label = if (count == 1) "1 recording" else "$count recordings"
+        recordingSummaryText.text = "$stateWord · $label (${CallRecorder.formatSize(totalBytes)})"
+    }
+
+    private fun renderKnowledgeBase() {
+        val docs = CallMindBackend.listKnowledgeDocs()
+        val ctx = CallMindBackend.knowledgeContext()
+        val fmt = NumberFormat.getIntegerInstance(Locale.US)
+        val pct = ((ctx.totalTokens.toDouble() / KnowledgeExtractor.MAX_GROUND_TOKENS.toDouble()) * 100.0)
+            .toInt()
+            .coerceIn(0, 100)
+        knowledgeBudgetBar.progress = pct
+        val truncNote = if (ctx.truncated) " · budget cap reached" else ""
+        knowledgeSummaryText.text =
+            "${ctx.enabledCount}/${docs.size} active · ~${fmt.format(ctx.totalTokens)} / ${fmt.format(KnowledgeExtractor.MAX_GROUND_TOKENS)} tokens$truncNote"
+        uploadKnowledgeButton.isEnabled = !uploadingKnowledge
+        uploadKnowledgeButton.text = if (uploadingKnowledge) "Extracting..." else "Upload Document"
+
+        knowledgeDocsContainer.removeAllViews()
+        knowledgeEmptyText.visibility = if (docs.isEmpty()) View.VISIBLE else View.GONE
+        for (doc in docs) {
+            knowledgeDocsContainer.addView(buildKnowledgeDocRow(doc, fmt))
+        }
+    }
+
+    private fun buildKnowledgeDocRow(doc: KnowledgeDoc, fmt: NumberFormat): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_field)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(8) }
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(
+            textView(doc.ext.uppercase(Locale.US), 10f, R.color.accent, bold = true).apply {
+                setBackgroundResource(R.drawable.bg_step_icon)
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+            },
+        )
+        val infoCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(10)
+                marginEnd = dp(8)
+            }
+        }
+        infoCol.addView(textView(doc.name, 13f, R.color.ink, bold = true))
+        val statusLabel = if (doc.enabled) "Grounded" else "Paused"
+        infoCol.addView(
+            textView(
+                "${CallRecorder.formatSize(doc.sizeBytes)} · ~${fmt.format(doc.tokenCount)} tokens · $statusLabel",
+                11f,
+                R.color.muted,
+            ).apply { setPadding(0, dp(2), 0, 0) },
+        )
+        top.addView(infoCol)
+        val toggle = Switch(this).apply {
+            isChecked = doc.enabled
+            setOnCheckedChangeListener { _, checked ->
+                CallMindBackend.setKnowledgeDocEnabled(doc.id, checked)
+                renderKnowledgeBase()
+                renderAutoAnswerSummary()
+            }
+        }
+        top.addView(toggle)
+        card.addView(top)
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        }
+        val previewBtn = Button(this, null, 0, R.style.Cm_Button).apply {
+            text = "Preview text"
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
+            setOnClickListener { showKnowledgePreview(doc.id, fmt) }
+        }
+        val deleteBtn = Button(this, null, 0, R.style.Cm_Button).apply {
+            text = "Delete"
+            textSize = 12f
+            setTextColor(getColor(R.color.bad))
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(8) }
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity, R.style.Cm_Dialog)
+                    .setTitle("Remove document?")
+                    .setMessage("Removes \"${doc.name}\" from local ground memory.")
+                    .setPositiveButton("Delete") { _, _ ->
+                        CallMindBackend.deleteKnowledgeDoc(doc.id)
+                        renderKnowledgeBase()
+                        renderAutoAnswerSummary()
+                        toast("Removed ${doc.name}")
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
+        actions.addView(previewBtn)
+        actions.addView(deleteBtn)
+        card.addView(actions)
+        return card
+    }
+
+    private fun showKnowledgePreview(docId: String, fmt: NumberFormat) {
+        val doc = CallMindBackend.getKnowledgeDoc(docId) ?: run {
+            toast("Document not found")
+            return
+        }
+        val previewText = if (doc.content.length > 8000) {
+            doc.content.take(8000) + "\n\n[...showing first 8,000 of ${fmt.format(doc.charCount)} chars...]"
+        } else {
+            doc.content
+        }
+        val bodyView = TextView(this).apply {
+            text = previewText
+            textSize = 12f
+            setTextColor(getColor(R.color.ink))
+            setTextIsSelectable(true)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+        val scroller = android.widget.ScrollView(this).apply { addView(bodyView) }
+        AlertDialog.Builder(this, R.style.Cm_Dialog)
+            .setTitle("${doc.name} (~${fmt.format(doc.tokenCount)} tok)")
+            .setView(scroller)
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun openKnowledgeFilePicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf(
+                    "application/pdf",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "text/plain",
+                    "text/markdown",
+                    "text/x-markdown",
+                    "text/csv",
+                    "application/csv",
+                    "text/comma-separated-values",
+                    "application/json",
+                    "application/octet-stream",
+                ),
+            )
+        }
+        runCatching {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_PICK_KNOWLEDGE_DOC)
+        }.onFailure {
+            toast("No file picker available on this device")
+        }
+    }
+
+    private fun handlePickedKnowledgeUri(uri: Uri) {
+        uploadingKnowledge = true
+        renderKnowledgeBase()
+        ioExecutor.execute {
+            val outcome = runCatching {
+                var displayName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "document" } ?: "document"
+                var reportedSize = -1L
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (nameIdx >= 0 && !c.isNull(nameIdx)) displayName = c.getString(nameIdx)
+                        val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
+                        if (sizeIdx >= 0 && !c.isNull(sizeIdx)) reportedSize = c.getLong(sizeIdx)
+                    }
+                }
+                if (reportedSize > KnowledgeExtractor.MAX_FILE_BYTES) {
+                    throw IllegalArgumentException("File exceeds ${KnowledgeExtractor.MAX_FILE_BYTES / (1024 * 1024)} MB limit.")
+                }
+                val mime = contentResolver.getType(uri)
+                val bytes = contentResolver.openInputStream(uri)?.use { stream ->
+                    readStreamCapped(stream, KnowledgeExtractor.MAX_FILE_BYTES + 1)
+                } ?: throw IllegalArgumentException("Could not open selected file.")
+                CallMindBackend.addKnowledgeDocument(displayName, bytes, mime)
+            }
+            runOnUiThread {
+                uploadingKnowledge = false
+                renderKnowledgeBase()
+                renderAutoAnswerSummary()
+                outcome.onSuccess { doc ->
+                    val fmt = NumberFormat.getIntegerInstance(Locale.US)
+                    toast("Grounded ${doc.name} (~${fmt.format(doc.tokenCount)} tokens)")
+                }.onFailure { err ->
+                    AlertDialog.Builder(this, R.style.Cm_Dialog)
+                        .setTitle("Couldn't add document")
+                        .setMessage(err.message ?: "Unsupported or unreadable file.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun readStreamCapped(input: java.io.InputStream, maxBytes: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (true) {
+            val n = input.read(buf)
+            if (n <= 0) break
+            out.write(buf, 0, n)
+            if (out.size() > maxBytes) {
+                throw IllegalArgumentException("File exceeds ${KnowledgeExtractor.MAX_FILE_BYTES / (1024 * 1024)} MB limit.")
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun openKnowledgeWebUi() {
+        val endpoint = CallMindBackend.restServerEndpoint()
+        if (endpoint == null) {
+            toast("Enable the Embedded REST API Server below and tap Save Settings first.")
+            return
+        }
+        val url = "$endpoint/"
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("CallMind Web UI", url))
+        AlertDialog.Builder(this, R.style.Cm_Dialog)
+            .setTitle("Knowledge Base Web UI")
+            .setMessage(
+                "URL copied to clipboard:\n$url\n\n" +
+                    "Use your API key from the section below to drag & drop .pdf, .docx, .txt, .md, .csv, or .json files.\n\n" +
+                    "(Enable \"Allow LAN access\" in Settings if uploading from a laptop on the same Wi-Fi.)",
+            )
+            .setPositiveButton("Open in browser") { _, _ ->
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    .onFailure { toast("Could not open browser") }
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun renderSetup() {
@@ -526,26 +1397,79 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             actionText = if (batteryExempt) null else "Allow",
         )
 
-        val allDone = isDefault && audioReady && geminiReady && batteryExempt
+        val doneCount = listOf(isDefault, audioReady, geminiReady, batteryExempt).count { it }
+        setupProgressBar.progress = doneCount
+        setupProgressLabel.text = "$doneCount / 4"
+
+        tileDialerText.text = if (isDefault) "Default" else "Set app"
+        tileAudioText.text = when (audioStatus) {
+            CallAudioBridge.Status.READY -> "Active"
+            CallAudioBridge.Status.SETUP_REQUIRED -> "Pair"
+            null -> "..."
+            else -> "Stopped"
+        }
+        val modelShort = CallMindBackend.settings().geminiModel.removePrefix("models/").removePrefix("gemini-")
+        tileAiText.text = if (geminiReady) modelShort else "No key"
+
+        val allDone = doneCount == 4
         setupReadyBar.visibility = if (allDone) View.VISIBLE else View.GONE
         setupPanel.visibility = if (!allDone || setupExpandedOverride) View.VISIBLE else View.GONE
     }
 
     private fun setHistoryFilter(filter: HistoryFilter) {
+        if (filter != HistoryFilter.RECORDINGS) CallAudioPlayer.stop()
         historyFilter = filter
         listOf(
             filterAll to (filter == HistoryFilter.ALL),
             filterAi to (filter == HistoryFilter.AI),
             filterMessages to (filter == HistoryFilter.MESSAGES),
+            filterRecordings to (filter == HistoryFilter.RECORDINGS),
         ).forEach { (view, selected) ->
             view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
-            view.setTextColor(getColor(if (selected) R.color.on_ink else R.color.ink))
+            view.setTextColor(getColor(if (selected) R.color.hero_ink else R.color.ink))
         }
         renderHistory()
     }
 
+    private data class RecordingRowViews(
+        val callId: String,
+        val playIcon: ImageView,
+        val seekBar: SeekBar,
+        val timeText: TextView,
+        val durationMs: Long,
+    )
+
+    private val recordingRows = mutableListOf<RecordingRowViews>()
+
+    private fun updateRecordingPlayerRows(state: CallAudioPlayer.PlaybackState) {
+        for (row in recordingRows) {
+            val isThis = state.callId == row.callId
+            val playing = isThis && state.playing
+            row.playIcon.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+            val totalMs = if (isThis && state.durationMs > 0) state.durationMs else row.durationMs.toInt()
+            val posMs = if (isThis) state.positionMs else 0
+            row.seekBar.max = totalMs.coerceAtLeast(1)
+            row.seekBar.progress = posMs.coerceIn(0, row.seekBar.max)
+            row.timeText.text = "${CallRecorder.formatDuration(posMs.toLong())} / ${CallRecorder.formatDuration(totalMs.toLong())}"
+        }
+    }
+
     private fun renderHistory() {
         historyContainer.removeAllViews()
+        recordingRows.clear()
+        if (historyFilter == HistoryFilter.RECORDINGS) {
+            val recordings = CallMindBackend.listRecordedCalls(100)
+            historyEmpty.visibility = if (recordings.isEmpty()) View.VISIBLE else View.GONE
+            historyEmpty.text = if (CallMindBackend.settings().callRecordingEnabled) {
+                "No recordings yet. Make an AI call or Mic Test AI to record it."
+            } else {
+                "Call recording is OFF. Turn it ON in Config -> Call Recording."
+            }
+            for (call in recordings) {
+                historyContainer.addView(buildRecordingCard(call))
+            }
+            return
+        }
         if (historyFilter == HistoryFilter.MESSAGES) {
             val messages = CallMindBackend.listMessages(100)
             historyEmpty.visibility = if (messages.isEmpty()) View.VISIBLE else View.GONE
@@ -607,9 +1531,9 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             call.mode == "ai" -> "AI"
             else -> "MANUAL"
         }
-        val badge = textView(badgeText, 10f, if (call.mode == "ai") R.color.live else R.color.muted, bold = true).apply {
-            setBackgroundResource(R.drawable.bg_chip)
-            setPadding(dp(8), dp(3), dp(8), dp(3))
+        val badge = textView(badgeText, 10f, if (call.mode == "ai") R.color.accent else R.color.muted, bold = true).apply {
+            setBackgroundResource(if (call.mode == "ai") R.drawable.bg_step_icon else R.drawable.bg_chip)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
         }
         top.addView(badge)
         card.addView(top)
@@ -619,6 +1543,132 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         call.summary?.takeIf { it.isNotBlank() }?.let { summary ->
             card.addView(textView(summary, 13f, R.color.ink).apply { setPadding(0, dp(5), 0, 0) })
         }
+        return card
+    }
+
+    private fun buildRecordingCard(call: CallRecord): View {
+        val path = call.recordingPath.orEmpty()
+        val sizeBytes = runCatching { File(path).length() }.getOrDefault(0L)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_panel)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(10) }
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(
+            textView(call.remoteNumber, 15f, R.color.ink, bold = true).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            },
+        )
+        top.addView(
+            textView(CallRecorder.formatSize(sizeBytes), 10f, R.color.accent, bold = true).apply {
+                setBackgroundResource(R.drawable.bg_step_icon)
+                setPadding(dp(9), dp(3), dp(9), dp(3))
+            },
+        )
+        card.addView(top)
+        card.addView(
+            textView("${call.direction.replaceFirstChar { it.uppercase() }} · ${formatTime(call.createdAt)}", 12f, R.color.muted)
+                .apply { setPadding(0, dp(2), 0, dp(8)) },
+        )
+
+        val playerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val playingNow = CallAudioPlayer.isPlaying(call.id)
+        val playIcon = ImageView(this).apply {
+            setImageResource(if (playingNow) R.drawable.ic_pause else R.drawable.ic_play)
+            layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
+        }
+        val playButton = FrameLayout(this).apply {
+            setBackgroundResource(R.drawable.bg_ai_orb)
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+            addView(playIcon)
+            setOnClickListener { CallAudioPlayer.togglePlay(call.id, path) }
+        }
+        val seekCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(12)
+            }
+        }
+        val totalMs = call.recordingDurationMs.toInt().coerceAtLeast(1)
+        val posMs = CallAudioPlayer.currentPositionMs(call.id)
+        val seekBar = SeekBar(this).apply {
+            max = totalMs
+            progress = posMs.coerceIn(0, max)
+            setPadding(0, 0, 0, 0)
+            setOnSeekBarChangeListener(
+                object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                        if (fromUser) CallAudioPlayer.seekTo(call.id, progress)
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(sb: SeekBar?) = Unit
+                },
+            )
+        }
+        val timeText = textView(
+            "${CallRecorder.formatDuration(posMs.toLong())} / ${CallRecorder.formatDuration(call.recordingDurationMs)}",
+            11f,
+            R.color.muted,
+        ).apply { typeface = android.graphics.Typeface.MONOSPACE }
+        seekCol.addView(seekBar)
+        seekCol.addView(timeText)
+        playerRow.addView(playButton)
+        playerRow.addView(seekCol)
+        card.addView(playerRow)
+
+        val actionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(10) }
+        }
+        val detailsBtn = Button(this, null, 0, R.style.Cm_Button).apply {
+            text = "Transcript"
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
+            setOnClickListener {
+                startActivity(
+                    Intent(this@MainActivity, CallDetailActivity::class.java)
+                        .putExtra(CallDetailActivity.EXTRA_CALL_ID, call.id),
+                )
+            }
+        }
+        val deleteBtn = Button(this, null, 0, R.style.Cm_Button).apply {
+            text = "Delete"
+            textSize = 12f
+            setTextColor(getColor(R.color.bad))
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(8) }
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity, R.style.Cm_Dialog)
+                    .setTitle("Delete recording?")
+                    .setMessage("Deletes the audio file for ${call.remoteNumber}. The transcript stays saved.")
+                    .setPositiveButton("Delete") { _, _ ->
+                        CallAudioPlayer.stopIfPlaying(call.id)
+                        CallMindBackend.deleteRecording(call.id)
+                        renderRecordingSummary()
+                        renderHistory()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
+        actionsRow.addView(detailsBtn)
+        actionsRow.addView(deleteBtn)
+        card.addView(actionsRow)
+
+        recordingRows.add(RecordingRowViews(call.id, playIcon, seekBar, timeText, call.recordingDurationMs))
         return card
     }
 
@@ -672,29 +1722,14 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     }
 
     private fun requestOrStartTestAi() {
-        if (!CallMindBackend.settings().geminiConfigured) {
-            toast("Add your Gemini API key in Settings first")
-            selectTab(Tab.SETTINGS)
-            return
+        val goal = callGoalInput.text.toString().trim()
+        if (goal.isNotEmpty()) {
+            studioMode = "outgoing"
+            studioPromptInput.setText(goal)
+            buildStudioScenarioChips()
         }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            pendingTestAi = true
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_RECORD_AUDIO)
-            return
-        }
-        val goal = callGoalInput.text.toString().trim().takeIf { it.isNotEmpty() }
-        CallMindBackend.startTestAiSession(goal) { ok, _, err ->
-            runOnUiThread {
-                if (ok) {
-                    startActivity(
-                        Intent(this, InCallActivity::class.java)
-                            .putExtra(InCallActivity.EXTRA_TEST_MODE, true),
-                    )
-                } else {
-                    toast(err ?: "Could not start test session")
-                }
-            }
-        }
+        selectTab(Tab.STUDIO)
+        requestOrStartStudioSession()
     }
 
     private fun requestDialerRole() {
@@ -837,10 +1872,23 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             REQ_RECORD_AUDIO -> {
                 val startTest = pendingTestAi
                 pendingTestAi = false
-                if (granted && startTest) requestOrStartTestAi()
+                if (granted && startTest) requestOrStartStudioSession()
             }
             REQ_NOTIFICATIONS -> if (granted) startAudioSetup()
         }
+    }
+
+    @Deprecated("Minimal activity result callback without AndroidX")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_KNOWLEDGE_DOC && resultCode == RESULT_OK) {
+            data?.data?.let(::handlePickedKnowledgeUri)
+        }
+    }
+
+    override fun onDestroy() {
+        ioExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun applyDialIntent(intent: Intent) {
@@ -862,6 +1910,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         const val REQ_CALL_PHONE = 2002
         const val REQ_NOTIFICATIONS = 2003
         const val REQ_RECORD_AUDIO = 2004
+        const val REQ_PICK_KNOWLEDGE_DOC = 2005
         val TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, HH:mm")
     }
 }

@@ -26,6 +26,8 @@ class CallDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
                 voice TEXT,
                 summary TEXT,
                 disconnect_cause TEXT,
+                recording_path TEXT,
+                recording_duration_ms INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 answered_at TEXT,
@@ -71,9 +73,38 @@ class CallDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
             """.trimIndent(),
         )
         db.execSQL("CREATE INDEX idx_messages_taken ON messages (taken_at DESC)")
+        createKnowledgeTable(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            runCatching { db.execSQL("ALTER TABLE calls ADD COLUMN recording_path TEXT") }
+            runCatching { db.execSQL("ALTER TABLE calls ADD COLUMN recording_duration_ms INTEGER NOT NULL DEFAULT 0") }
+        }
+        if (oldVersion < 3) {
+            createKnowledgeTable(db)
+        }
+    }
+
+    private fun createKnowledgeTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS knowledge_docs (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                mime_type TEXT,
+                ext TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                content TEXT NOT NULL,
+                char_count INTEGER NOT NULL,
+                token_count INTEGER NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_knowledge_created ON knowledge_docs (created_at DESC)")
+    }
 
     @Synchronized
     fun upsertCall(record: CallRecord) {
@@ -87,6 +118,8 @@ class CallDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
             put("voice", record.voice)
             put("summary", record.summary)
             put("disconnect_cause", record.disconnectCause)
+            put("recording_path", record.recordingPath)
+            put("recording_duration_ms", record.recordingDurationMs)
             put("created_at", record.createdAt)
             put("updated_at", record.updatedAt)
             put("answered_at", record.answeredAt)
@@ -159,6 +192,30 @@ class CallDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
     fun updateCallSummary(callId: String, summary: String) {
         val existing = getCall(callId) ?: return
         upsertCall(existing.copy(summary = summary, updatedAt = Instant.now().toString()))
+    }
+
+    @Synchronized
+    fun updateCallRecording(callId: String, path: String?, durationMs: Long) {
+        val existing = getCall(callId) ?: return
+        upsertCall(
+            existing.copy(
+                recordingPath = path,
+                recordingDurationMs = durationMs,
+                updatedAt = Instant.now().toString(),
+            ),
+        )
+    }
+
+    @Synchronized
+    fun listRecordedCalls(limit: Int = 200): List<CallRecord> {
+        readableDatabase.rawQuery(
+            "SELECT * FROM calls WHERE recording_path IS NOT NULL AND recording_path != '' ORDER BY created_at DESC LIMIT ?",
+            arrayOf(limit.coerceIn(1, 500).toString()),
+        ).use { c ->
+            val out = mutableListOf<CallRecord>()
+            while (c.moveToNext()) out += c.toCallRecord()
+            return out
+        }
     }
 
     @Synchronized
@@ -264,6 +321,73 @@ class CallDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
         db.delete("calls", "id = ?", arrayOf(callId))
     }
 
+    @Synchronized
+    fun upsertKnowledgeDoc(doc: KnowledgeDoc) {
+        val values = ContentValues().apply {
+            put("id", doc.id)
+            put("name", doc.name)
+            put("mime_type", doc.mimeType)
+            put("ext", doc.ext)
+            put("size_bytes", doc.sizeBytes)
+            put("content", doc.content)
+            put("char_count", doc.charCount)
+            put("token_count", doc.tokenCount)
+            put("enabled", if (doc.enabled) 1 else 0)
+            put("created_at", doc.createdAt)
+        }
+        writableDatabase.insertWithOnConflict("knowledge_docs", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    @Synchronized
+    fun listKnowledgeDocs(includeContent: Boolean = false): List<KnowledgeDoc> {
+        val cols = if (includeContent) {
+            "id, name, mime_type, ext, size_bytes, content, char_count, token_count, enabled, created_at"
+        } else {
+            "id, name, mime_type, ext, size_bytes, '' AS content, char_count, token_count, enabled, created_at"
+        }
+        readableDatabase.rawQuery(
+            "SELECT $cols FROM knowledge_docs ORDER BY created_at DESC",
+            null,
+        ).use { c ->
+            val out = mutableListOf<KnowledgeDoc>()
+            while (c.moveToNext()) out += c.toKnowledgeDoc()
+            return out
+        }
+    }
+
+    @Synchronized
+    fun getKnowledgeDoc(docId: String): KnowledgeDoc? {
+        readableDatabase.rawQuery(
+            "SELECT id, name, mime_type, ext, size_bytes, content, char_count, token_count, enabled, created_at FROM knowledge_docs WHERE id = ? LIMIT 1",
+            arrayOf(docId),
+        ).use { c ->
+            return if (c.moveToFirst()) c.toKnowledgeDoc() else null
+        }
+    }
+
+    @Synchronized
+    fun setKnowledgeDocEnabled(docId: String, enabled: Boolean): Boolean {
+        val values = ContentValues().apply { put("enabled", if (enabled) 1 else 0) }
+        return writableDatabase.update("knowledge_docs", values, "id = ?", arrayOf(docId)) > 0
+    }
+
+    @Synchronized
+    fun deleteKnowledgeDoc(docId: String): Boolean =
+        writableDatabase.delete("knowledge_docs", "id = ?", arrayOf(docId)) > 0
+
+    private fun Cursor.toKnowledgeDoc(): KnowledgeDoc = KnowledgeDoc(
+        id = getString(getColumnIndexOrThrow("id")),
+        name = getString(getColumnIndexOrThrow("name")),
+        mimeType = getStringOrNull("mime_type"),
+        ext = getString(getColumnIndexOrThrow("ext")),
+        sizeBytes = getLongOrDefault("size_bytes"),
+        content = getStringOrNull("content").orEmpty(),
+        charCount = getLongOrDefault("char_count").toInt(),
+        tokenCount = getLongOrDefault("token_count").toInt(),
+        enabled = getLongOrDefault("enabled", 1L) != 0L,
+        createdAt = getString(getColumnIndexOrThrow("created_at")),
+    )
+
     private fun Cursor.toCallRecord(): CallRecord = CallRecord(
         id = getString(getColumnIndexOrThrow("id")),
         remoteNumber = getString(getColumnIndexOrThrow("remote_number")),
@@ -274,6 +398,8 @@ class CallDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
         voice = getStringOrNull("voice"),
         summary = getStringOrNull("summary"),
         disconnectCause = getStringOrNull("disconnect_cause"),
+        recordingPath = getStringOrNull("recording_path"),
+        recordingDurationMs = getLongOrDefault("recording_duration_ms"),
         createdAt = getString(getColumnIndexOrThrow("created_at")),
         updatedAt = getString(getColumnIndexOrThrow("updated_at")),
         answeredAt = getStringOrNull("answered_at"),
@@ -293,12 +419,17 @@ class CallDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
     )
 
     private fun Cursor.getStringOrNull(col: String): String? {
-        val idx = getColumnIndexOrThrow(col)
-        return if (isNull(idx)) null else getString(idx)
+        val idx = getColumnIndex(col)
+        return if (idx < 0 || isNull(idx)) null else getString(idx)
+    }
+
+    private fun Cursor.getLongOrDefault(col: String, fallback: Long = 0L): Long {
+        val idx = getColumnIndex(col)
+        return if (idx < 0 || isNull(idx)) fallback else getLong(idx)
     }
 
     private companion object {
         const val DB_NAME = "callmind.db"
-        const val DB_VERSION = 1
+        const val DB_VERSION = 3
     }
 }

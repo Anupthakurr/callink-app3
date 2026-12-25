@@ -1,19 +1,29 @@
 package com.callmind.ai
 
 import com.callmind.ai.agent.GeminiLiveProtocol
+import com.callmind.ai.agent.LocalMicAudioIo
 import com.callmind.ai.agent.PcmResampler
+import com.callmind.ai.audio.CallRecorder
+import com.callmind.ai.backend.AppSettings
 import com.callmind.ai.backend.EmbeddedWebSocket
+import com.callmind.ai.backend.KnowledgeDoc
+import com.callmind.ai.backend.KnowledgeExtractor
 import com.callmind.ai.backend.PromptBuilder
 import com.callmind.ai.telecom.CallState
 import com.callmind.ai.telecom.CallStateMapper
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.Files
+import java.util.zip.DeflaterOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class CallMindCoreTest {
     @Test
@@ -120,5 +130,210 @@ class CallMindCoreTest {
             CallStateMapper.fromAndroidState(CallStateMapper.STATE_AUDIO_PROCESSING),
         )
         assertEquals(CallState.UNKNOWN, CallStateMapper.fromAndroidState(999))
+    }
+
+    @Test
+    fun callRecorderWritesValidWavAndClampsMix() {
+        val dir = Files.createTempDirectory("callrec-test").toFile()
+        try {
+            var fakeNow = 0L
+            val recorder = CallRecorder(dir, "call_test_1", sampleRate = 16_000) { fakeNow }
+
+            fun pcmOf(vararg values: Short): ByteArray {
+                val buf = ByteBuffer.allocate(values.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+                values.forEach { buf.putShort(it) }
+                return buf.array()
+            }
+
+            // Caller & AI speak simultaneously at t=0 with values that overflow Int16 if unclamped.
+            recorder.recordCaller(pcmOf(25_000, -25_000, 1_000))
+            recorder.recordAgent(pcmOf(20_000, -20_000, 500))
+            val result = recorder.finish()
+            assertNotNull(result)
+            val bytes = result!!.file.readBytes()
+            assertEquals("RIFF", String(bytes, 0, 4, Charsets.US_ASCII))
+            assertEquals("WAVE", String(bytes, 8, 4, Charsets.US_ASCII))
+            assertEquals("data", String(bytes, 36, 4, Charsets.US_ASCII))
+            val hdr = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(1, hdr.getShort(20).toInt()) // PCM
+            assertEquals(1, hdr.getShort(22).toInt()) // mono
+            assertEquals(16_000, hdr.getInt(24)) // sample rate
+            assertEquals(6, hdr.getInt(40)) // 3 samples * 2 bytes
+            assertEquals(32_767, hdr.getShort(44).toInt()) // clamped high
+            assertEquals(-32_768, hdr.getShort(46).toInt()) // clamped low
+            assertEquals(1_500, hdr.getShort(48).toInt()) // clean sum
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun callRecorderFormatsDurationAndSize() {
+        assertEquals("0:05", CallRecorder.formatDuration(5_000L))
+        assertEquals("2:15", CallRecorder.formatDuration(135_000L))
+        assertEquals("512 B", CallRecorder.formatSize(512L))
+        assertEquals("2 KB", CallRecorder.formatSize(2_048L))
+        assertEquals("1.5 MB", CallRecorder.formatSize((1.5 * 1024 * 1024).toLong()))
+    }
+
+    @Test
+    fun knowledgeExtractorParsesTxtMdCsvJson() {
+        val txt = KnowledgeExtractor.extract("hours.txt", "Open Mon-Fri 9 AM to 6 PM.\r\n\r\nClosed Sunday.".toByteArray())
+        assertEquals("txt", txt.ext)
+        assertTrue(txt.text.contains("Open Mon-Fri 9 AM to 6 PM."))
+        assertTrue(txt.tokenCount > 0)
+
+        val md = KnowledgeExtractor.extract("policy.md", "# Refund Policy\nFull refund within 14 days.".toByteArray())
+        assertEquals("md", md.ext)
+        assertTrue(md.text.contains("Refund Policy"))
+
+        val csv = KnowledgeExtractor.extract(
+            "menu.csv",
+            "Item,Price,Category\n\"Artisan Latte\",$4.50,Coffee\nMatcha,$5.00,Tea".toByteArray(),
+        )
+        assertEquals("csv", csv.ext)
+        assertTrue(csv.text.contains("Item: Artisan Latte"))
+        assertTrue(csv.text.contains("Price: $4.50"))
+
+        val json = KnowledgeExtractor.extract(
+            "pricing.json",
+            """{"starter":99,"pro":249,"support":"24x7"}""".toByteArray(),
+        )
+        assertEquals("json", json.ext)
+        assertTrue(json.text.contains("\"starter\": 99"))
+        assertTrue(json.text.contains("\"support\": \"24x7\""))
+    }
+
+    @Test
+    fun knowledgeExtractorParsesDocxWithTables() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:body>
+                <w:p><w:r><w:t>Acme Clinic Services</w:t></w:r></w:p>
+                <w:tbl>
+                  <w:tr>
+                    <w:tc><w:p><w:r><w:t>Consultation</w:t></w:r></w:p></w:tc>
+                    <w:tc><w:p><w:r><w:t>INR 500</w:t></w:r></w:p></w:tc>
+                  </w:tr>
+                </w:tbl>
+              </w:body>
+            </w:document>
+        """.trimIndent()
+        val zipBytes = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zos ->
+                zos.putNextEntry(ZipEntry("word/document.xml"))
+                zos.write(xml.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+        }.toByteArray()
+
+        val extracted = KnowledgeExtractor.extract("clinic.docx", zipBytes)
+        assertEquals("docx", extracted.ext)
+        assertTrue(extracted.text.contains("Acme Clinic Services"))
+        assertTrue(extracted.text.contains("Consultation | INR 500"))
+    }
+
+    @Test
+    fun knowledgeExtractorParsesFlatePdfFallback() {
+        val contentStream = "BT /F1 12 Tf 72 720 Td (Bella Pizza Menu) Tj 0 -16 Td (Margherita $12) Tj ET"
+        val deflated = ByteArrayOutputStream().apply {
+            DeflaterOutputStream(this).use { it.write(contentStream.toByteArray(Charsets.ISO_8859_1)) }
+        }.toByteArray()
+        val pdfBytes = ByteArrayOutputStream().apply {
+            write("%PDF-1.4\n1 0 obj << /Filter /FlateDecode >>\nstream\n".toByteArray(Charsets.ISO_8859_1))
+            write(deflated)
+            write("\nendstream\nendobj\n%%EOF".toByteArray(Charsets.ISO_8859_1))
+        }.toByteArray()
+
+        val extracted = KnowledgeExtractor.extract("menu.pdf", pdfBytes)
+        assertEquals("pdf", extracted.ext)
+        assertTrue(extracted.text.contains("Bella Pizza Menu"))
+        assertTrue(extracted.text.contains("Margherita $12"))
+    }
+
+    @Test
+    fun knowledgeGroundingAndPromptInjectionWork() {
+        val docs = listOf(
+            KnowledgeDoc(
+                id = "doc_1",
+                name = "pricing.txt",
+                ext = "txt",
+                sizeBytes = 64,
+                content = "Standard plan costs $29/month.",
+                charCount = 30,
+                tokenCount = 8,
+                enabled = true,
+                createdAt = "2026-12-25T00:00:00Z",
+            ),
+            KnowledgeDoc(
+                id = "doc_2",
+                name = "draft.txt",
+                ext = "txt",
+                sizeBytes = 64,
+                content = "SECRET_DISABLED_TEXT",
+                charCount = 20,
+                tokenCount = 5,
+                enabled = false,
+                createdAt = "2026-12-25T00:00:00Z",
+            ),
+        )
+        val grounded = KnowledgeExtractor.buildGroundedContext(docs)
+        assertEquals(1, grounded.enabledCount)
+        assertTrue(grounded.text.contains("Standard plan costs $29/month."))
+        assertTrue(!grounded.text.contains("SECRET_DISABLED_TEXT"))
+
+        val inPrompt = PromptBuilder.incomingPrompt("Maya", "Support desk", knowledgeBase = grounded.text)
+        assertTrue(inPrompt.contains("<BUSINESS_KNOWLEDGE_BASE>"))
+        assertTrue(inPrompt.contains("Standard plan costs $29/month."))
+
+        val outPrompt = PromptBuilder.outgoingPrompt("Maya", "Answer customer quote", knowledgeBase = grounded.text)
+        assertTrue(outPrompt.contains("<BUSINESS_KNOWLEDGE_BASE>"))
+        assertTrue(outPrompt.contains("Standard plan costs $29/month."))
+
+        val customInPrompt = PromptBuilder.incomingPrompt("Maya", "", overridePrompt = "Be brief.", knowledgeBase = grounded.text)
+        assertTrue(customInPrompt.contains("Standard plan costs $29/month."))
+    }
+
+    @Test
+    fun multilingualLanguageLookupAndPromptAdaptationWork() {
+        assertEquals(16, AppSettings.PRESET_LANGUAGES.size)
+        assertEquals("auto", AppSettings.languageByCode(null).code)
+        assertEquals("auto", AppSettings.languageByCode("unknown").code)
+        assertEquals("Hindi", AppSettings.languageByCode("hi").promptName)
+        assertEquals("Maithili", AppSettings.languageByCode("mai").promptName)
+
+        val autoIn = PromptBuilder.incomingPrompt("Maya", "", defaultLanguage = "auto")
+        assertTrue(autoIn.contains("Multilingual Auto-Detection & Code-Switching"))
+        assertTrue(autoIn.contains("Hinglish"))
+
+        val hindiIn = PromptBuilder.incomingPrompt("Maya", "", defaultLanguage = "hi")
+        assertTrue(hindiIn.contains("Starting Language & Dynamic Code-Switching"))
+        assertTrue(hindiIn.contains("natural Hindi"))
+        assertTrue(hindiIn.contains("Hinglish"))
+
+        val maithiliOut = PromptBuilder.outgoingPrompt("Maya", "Check order", defaultLanguage = "mai")
+        assertTrue(maithiliOut.contains("natural Maithili"))
+
+        val greetHi = PromptBuilder.greetingTrigger("incoming", "hi")
+        assertTrue(greetHi.contains("Hindi (हिंदी)"))
+        val greetAuto = PromptBuilder.greetingTrigger("outgoing", "auto")
+        assertTrue(greetAuto.contains("immediately mirror whatever language"))
+    }
+
+    @Test
+    fun micLevelMeterComputesNormalizedRms() {
+        assertEquals(0f, LocalMicAudioIo.computeRmsLevel(ByteArray(0)), 0.0001f)
+        val silence = ByteArray(320)
+        assertEquals(0f, LocalMicAudioIo.computeRmsLevel(silence), 0.0001f)
+
+        val loud = ByteBuffer.allocate(320).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until 160) loud.putShort(7_000.toShort())
+        val midLevel = LocalMicAudioIo.computeRmsLevel(loud.array())
+        assertEquals(0.5f, midLevel, 0.02f)
+
+        val clipped = ByteBuffer.allocate(320).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until 160) clipped.putShort(30_000.toShort())
+        assertEquals(1f, LocalMicAudioIo.computeRmsLevel(clipped.array()), 0.0001f)
     }
 }

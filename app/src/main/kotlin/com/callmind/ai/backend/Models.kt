@@ -13,6 +13,8 @@ data class CallRecord(
     val voice: String? = null,
     val summary: String? = null,
     val disconnectCause: String? = null,
+    val recordingPath: String? = null,
+    val recordingDurationMs: Long = 0L,
     val createdAt: String,
     val updatedAt: String,
     val answeredAt: String? = null,
@@ -28,6 +30,8 @@ data class CallRecord(
         .put("voice", voice ?: JSONObject.NULL)
         .put("summary", summary ?: JSONObject.NULL)
         .put("disconnectCause", disconnectCause ?: JSONObject.NULL)
+        .put("recordingAvailable", !recordingPath.isNullOrBlank())
+        .put("recordingDurationMs", recordingDurationMs)
         .put("createdAt", createdAt)
         .put("updatedAt", updatedAt)
         .put("answeredAt", answeredAt ?: JSONObject.NULL)
@@ -107,10 +111,17 @@ data class CallEventRecord(
         .put("at", at)
 }
 
+data class LanguageOption(
+    val code: String,
+    val label: String,
+    val promptName: String,
+)
+
 data class AppSettings(
     val geminiApiKey: String = "",
     val geminiModel: String = DEFAULT_MODEL,
     val voice: String = DEFAULT_VOICE,
+    val defaultLanguage: String = DEFAULT_LANGUAGE,
     val ownerName: String = "Me",
     val ownerAbout: String = "",
     val autoAnswer: Boolean = false,
@@ -121,6 +132,7 @@ data class AppSettings(
     val restAllowLan: Boolean = false,
     val restPort: Int = DEFAULT_REST_PORT,
     val preferredPhoneAccountId: String = "",
+    val callRecordingEnabled: Boolean = false,
     val restApiKey: String = "",
     val internalToken: String = "",
 ) {
@@ -131,6 +143,8 @@ data class AppSettings(
         .put("geminiApiKeyHint", if (geminiApiKey.length >= 4) "...${geminiApiKey.takeLast(4)}" else JSONObject.NULL)
         .put("geminiModel", geminiModel)
         .put("voice", voice)
+        .put("defaultLanguage", defaultLanguage)
+        .put("defaultLanguageLabel", languageByCode(defaultLanguage).label)
         .put("ownerName", ownerName)
         .put("ownerAbout", ownerAbout)
         .put("autoAnswer", autoAnswer)
@@ -141,14 +155,65 @@ data class AppSettings(
         .put("restAllowLan", restAllowLan)
         .put("restPort", restPort)
         .put("preferredPhoneAccountId", preferredPhoneAccountId.ifBlank { JSONObject.NULL })
+        .put("callRecordingEnabled", callRecordingEnabled)
 
     companion object {
         const val DEFAULT_MODEL = "gemini-3.8-live"
         const val DEFAULT_VOICE = "Kore"
+        const val DEFAULT_LANGUAGE = "auto"
         const val DEFAULT_REST_PORT = 8787
         val PRESET_VOICES = listOf("Kore", "Puck", "Charon", "Fenrir", "Aoede")
         val PRESET_MODELS = listOf("gemini-3.8-live", "gemini-live-1", "gemini-2.5-flash-native-audio-preview-09-2025")
+        val PRESET_LANGUAGES = listOf(
+            LanguageOption("auto", "Auto-Detect (Dynamically Matches Caller's Language)", "Auto-Detect"),
+            LanguageOption("hi", "Hindi (हिंदी)", "Hindi"),
+            LanguageOption("en", "English (US / International)", "English"),
+            LanguageOption("mai", "Maithili (मैथिली)", "Maithili"),
+            LanguageOption("es", "Spanish (Español)", "Spanish"),
+            LanguageOption("fr", "French (Français)", "French"),
+            LanguageOption("de", "German (Deutsch)", "German"),
+            LanguageOption("ja", "Japanese (日本語)", "Japanese"),
+            LanguageOption("zh", "Mandarin Chinese (中文)", "Mandarin Chinese"),
+            LanguageOption("ar", "Arabic (العربية)", "Arabic"),
+            LanguageOption("pt", "Portuguese (Português)", "Portuguese"),
+            LanguageOption("ru", "Russian (Русский)", "Russian"),
+            LanguageOption("it", "Italian (Italiano)", "Italian"),
+            LanguageOption("ko", "Korean (한국어)", "Korean"),
+            LanguageOption("bn", "Bengali (বাংলা)", "Bengali"),
+            LanguageOption("mr", "Marathi (मराठी)", "Marathi"),
+        )
+
+        fun languageByCode(code: String?): LanguageOption {
+            val clean = code?.trim()?.lowercase().orEmpty()
+            return PRESET_LANGUAGES.firstOrNull { it.code == clean } ?: PRESET_LANGUAGES.first()
+        }
     }
+}
+
+data class KnowledgeDoc(
+    val id: String,
+    val name: String,
+    val mimeType: String? = null,
+    val ext: String,
+    val sizeBytes: Long,
+    val content: String = "",
+    val charCount: Int,
+    val tokenCount: Int,
+    val enabled: Boolean = true,
+    val createdAt: String,
+) {
+    fun toMetaJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("name", name)
+        .put("mimeType", mimeType ?: JSONObject.NULL)
+        .put("ext", ext)
+        .put("sizeBytes", sizeBytes)
+        .put("charCount", charCount)
+        .put("tokenCount", tokenCount)
+        .put("enabled", enabled)
+        .put("createdAt", createdAt)
+
+    fun toFullJson(): JSONObject = toMetaJson().put("content", content)
 }
 
 data class AgentLiveState(

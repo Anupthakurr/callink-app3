@@ -21,16 +21,30 @@ CallMind AI turns an Android phone's SIM card into an autonomous AI calling assi
   - **In-call SIM picker:** When Android Telecom requests account selection (`STATE_SELECT_PHONE_ACCOUNT`), choose `SIM 1` or `SIM 2` directly inside `InCallActivity`, with a **Remember as default SIM for future calls** toggle.
   - **Default Calling SIM in Settings:** Pre-select a preferred SIM (`Ask every time`, `SIM 1 · <carrier>`, `SIM 2 · <carrier>`) so AI calls and REST API calls dial immediately without stalling.
   - Automatically passes `TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE` when a preferred SIM is saved or when only one SIM is installed.
-- **No-SIM AI Test Mode**
-  - Run **Test AI on mic & speaker** directly on the phone to verify your Gemini API key, voice, latency, and instructions before dialing a real carrier number.
+- **In-App Voice Studio (`Studio` Tab — No SIM Needed)**
+  - Dedicated dark Voice Studio cockpit right inside the app to call and test your AI live over mic & speaker (or via silent typed messages) before dialing a real carrier number.
+  - Switch between **Inbound Receptionist** (tests `take_message`) and **Outbound AI Call** (tests `save_call_summary`) with quick scenario chips (*Pricing QA*, *Refund policy*, *Urgent msg*, *Hinglish QA*, *Book table*).
+  - Real-time animated pulsing AI orb, dual **Mic Input / AI Voice** RMS level meters, live call timer, **Mute Mic**, **Speaker / Earpiece** toggle, **Record ON/OFF** toggle, quick **Voice** chips, quick **Starting Language** switcher, live chat transcript bubbles, and instant **Saved Message / Call Summary** readout.
 - **On-Device SQLite History & Transcripts**
   - Stores calls, call state events, live/completed transcripts, and AI-captured messages/summaries locally in `callmind.db`.
   - Filter by **All calls**, **AI calls**, or **Messages**, and open any call for full chat bubbles, urgency level, callback details, and event timeline.
 - **Embedded Local REST API & Mini Web Console**
   - Runs an HTTP/1.1 server directly inside the app (default port `8787`, loopback `127.0.0.1` by default, optional LAN `0.0.0.0` toggle) protected by an auto-generated `cm_...` API key.
   - Includes a built-in responsive web dashboard at `GET /` for placing AI calls and inspecting calls/messages from a browser when LAN access is enabled.
+- **Multilingual Auto-Detection & Code-Switching**
+  - **16 starting language options** in **Config → Language & Code-Switching** and the embedded **Web UI (`GET /`)**: *Auto-Detect (Dynamically Matches Caller's Language)*, Hindi (हिंदी), English (US / International), Maithili (मैथिली), Spanish (Español), French (Français), German (Deutsch), Japanese (日本語), Mandarin Chinese (中文), Arabic (العربية), Portuguese (Português), Russian (Русский), Italian (Italiano), Korean (한국어), Bengali (বাংলা), and Marathi (मराठी).
+  - Real-time dynamic detection and code-switching (including Hinglish and mixed regional dialects) while greeting and conversing in your chosen default language.
+- **Zero-Latency Business Knowledge Base Grounding**
+  - Upload business documents (`.pdf`, `.docx`, `.txt`, `.md`, `.csv`, `.json`) directly in **Config → Business Knowledge Base** or via drag-and-drop in the embedded **Web UI (`GET /`)**.
+  - On-device extraction & tokenization (`pdfbox-android` for PDFs, streaming XML/ZIP for `.docx`, structured parsing for `.csv`/`.json`) stores documents in SQLite and keeps the combined context pre-built in memory (`0 ms` DB/vector-search lookup latency).
+  - Automatically injects grounded business memory straight into Gemini Live's `systemInstruction` for incoming calls, outbound calls, and Mic Test AI sessions so answers on pricing, policies, menus, and support stay accurate and grounded.
+  - Manage per-document ON/OFF toggles, token budget meter (`60,000` token cap), extracted text preview, and deletion via either the app UI or `/v1/knowledge`.
+- **Call Recording & Built-in Player**
+  - **ON/OFF toggle in Config (`Call Recording`):** Enable or disable two-way recording (`caller + AI`) for outgoing AI calls, incoming AI calls, and Mic Test AI sessions. Off by default.
+  - Saves sample-accurate mixed 16 kHz mono WAV files locally under `filesDir/recordings/` (with barge-in alignment and saturating Int16 clamping).
+  - **Playback section (`Logs → Recordings` & Call Details):** Inline play/pause, seek bar, live timer, file size, transcript link, and delete recording control (also exposed via `GET /v1/recordings`).
 - **Adaptive Light & Dark Theme**
-  - Clean monochrome Material interface with live state indicators and automatic dark mode (`values-night`).
+  - Royal Indigo, Electric Cyan, and Midnight Studio visual system with hero engine-status card, progress-bar setup checklist, 4-tab floating pill nav dock (`Call` · `Studio` · `Logs` · `Config`), and dark ambient In-Call & Voice Studio screens with pulsing AI orbs.
 
 ---
 
@@ -129,7 +143,13 @@ When enabled in **Settings → Embedded REST API backend** (default port `8787`)
 | `POST /v1/calls/:callId/agent` | Hand active/ringing call to AI (optional `{"prompt":"..."}`) |
 | `DELETE /v1/calls/:callId/agent` | Stop AI and return call audio to handset |
 | `GET /v1/messages` | List AI-taken messages and outbound summaries (`?limit=50`) |
-| `GET /v1/settings` / `PUT /v1/settings` | Inspect or update AI, assistant, and `preferredPhoneAccountId` settings |
+| `GET /v1/recordings` | List recorded AI calls with `durationMs` and `sizeBytes` |
+| `GET /v1/knowledge` | List grounded business documents + token budget summary |
+| `POST /v1/knowledge` | Upload `.pdf`, `.docx`, `.txt`, `.md`, `.csv`, or `.json` via `{"name":"...","contentBase64":"..."}` (or `{"name":"...","text":"..."}`) |
+| `GET /v1/knowledge/:id` | Fetch document metadata and full extracted text |
+| `PUT /v1/knowledge/:id` | Enable or pause a document in ground memory (`{"enabled":true}`) |
+| `DELETE /v1/knowledge/:id` | Remove a document from SQLite and ground memory |
+| `GET /v1/settings` / `PUT /v1/settings` | Inspect or update AI, assistant, `defaultLanguage`, `preferredPhoneAccountId`, and `callRecordingEnabled` settings |
 
 ### Example `curl`
 
@@ -176,13 +196,14 @@ app/src/main/kotlin/com/callmind/ai/
 │   ├── CallAudioEngine.kt           # Shell-UID VOICE_DOWNLINK + TYPE_TELEPHONY audio loop
 │   └── MediaStream.kt               # PCM frame constants & control messages
 ├── backend/
-│   ├── CallDatabase.kt              # Embedded SQLite schema (calls, events, transcripts, messages)
-│   ├── CallMindBackend.kt           # In-process backend orchestrator, SIM selection & REST API
-│   ├── EmbeddedHttpServer.kt        # Zero-dependency HTTP/1.1 + WebSocket server
+│   ├── CallDatabase.kt              # Embedded SQLite schema (calls, events, transcripts, messages, knowledge_docs)
+│   ├── CallMindBackend.kt           # In-process backend orchestrator, ground-memory cache, SIM selection & REST API
+│   ├── EmbeddedHttpServer.kt        # Zero-dependency HTTP/1.1 + WebSocket server (up to 16 MB uploads)
 │   ├── EmbeddedWebSocket.kt         # RFC 6455 frame encoder/decoder
+│   ├── KnowledgeExtractor.kt        # On-device .pdf/.docx/.txt/.md/.csv/.json text extractor & tokenizer
 │   ├── LocalBackendService.kt       # Foreground service keeping backend active
-│   ├── Models.kt                    # Data models & defaults (incl. preferredPhoneAccountId)
-│   ├── PromptBuilder.kt             # Inbound & outbound AI system prompts
+│   ├── Models.kt                    # Data models & defaults (incl. KnowledgeDoc & recording fields)
+│   ├── PromptBuilder.kt             # Inbound & outbound AI system prompts with grounded knowledge block
 │   └── SettingsStore.kt             # Private SharedPreferences persistence
 ├── shell/
 │   ├── BootReceiver.kt              # Restarts service & audio helper after boot/update

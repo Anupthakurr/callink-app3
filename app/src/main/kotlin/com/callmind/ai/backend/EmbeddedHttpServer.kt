@@ -100,10 +100,18 @@ class EmbeddedHttpServer(
     private fun serveClient(socket: Socket) {
         socket.use { sock ->
             runCatching {
-                sock.soTimeout = 15_000
+                sock.soTimeout = 60_000
                 val input = sock.getInputStream()
                 val output = sock.getOutputStream()
-                val req = parseRequest(input) ?: return
+                val req = try {
+                    parseRequest(input) ?: return
+                } catch (e: BodyTooLargeException) {
+                    writeHttpResponse(
+                        output,
+                        HttpResponse.error(413, "PAYLOAD_TOO_LARGE", e.message ?: "Request body too large"),
+                    )
+                    return
+                }
                 val isUpgrade = req.headers["upgrade"].equals("websocket", ignoreCase = true)
                 val wsKey = req.headers["sec-websocket-key"]
                 if (isUpgrade && !wsKey.isNullOrBlank()) {
@@ -164,7 +172,11 @@ class EmbeddedHttpServer(
             }
         }
 
-        val contentLength = headers["content-length"]?.toIntOrNull()?.coerceIn(0, MAX_BODY_BYTES) ?: 0
+        val rawLength = headers["content-length"]?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        if (rawLength > MAX_BODY_BYTES.toLong()) {
+            throw BodyTooLargeException("Upload body exceeds ${MAX_BODY_BYTES / (1024 * 1024)} MB limit.")
+        }
+        val contentLength = rawLength.toInt()
         val body = if (contentLength > 0) {
             val buf = ByteArray(contentLength)
             var read = 0
@@ -222,6 +234,8 @@ class EmbeddedHttpServer(
             401 -> "Unauthorized"
             404 -> "Not Found"
             409 -> "Conflict"
+            413 -> "Payload Too Large"
+            415 -> "Unsupported Media Type"
             else -> "OK"
         }
         val header = buildString {
@@ -238,9 +252,11 @@ class EmbeddedHttpServer(
         output.flush()
     }
 
+    private class BodyTooLargeException(message: String) : RuntimeException(message)
+
     private companion object {
         const val TAG = "EmbeddedHttpServer"
         const val MAX_HEADER_LINE_BYTES = 8192
-        const val MAX_BODY_BYTES = 128 * 1024
+        const val MAX_BODY_BYTES = 16 * 1024 * 1024 // 16 MB for base64 document uploads
     }
 }

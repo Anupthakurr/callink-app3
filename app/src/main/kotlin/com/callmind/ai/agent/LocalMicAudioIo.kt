@@ -22,6 +22,8 @@ class LocalMicAudioIo(
     private val context: Context,
     private val onMicFrame: (ByteArray) -> Unit,
     private val onError: (String) -> Unit,
+    private val onInputLevel: ((Float) -> Unit)? = null,
+    private val onOutputLevel: ((Float) -> Unit)? = null,
 ) : GeminiLiveCallAgent.AudioSink {
     private val playbackQueue = LinkedBlockingQueue<ByteArray>()
     private var record: AudioRecord? = null
@@ -33,7 +35,31 @@ class LocalMicAudioIo(
 
     @Volatile
     private var running = false
+
+    @Volatile
+    var muted: Boolean = false
+        private set
+
+    @Volatile
+    var speakerphone: Boolean = true
+        private set
+
     private val threads = mutableListOf<Thread>()
+
+    fun setMuted(value: Boolean) {
+        muted = value
+        if (value) onInputLevel?.invoke(0f)
+    }
+
+    fun setSpeakerphone(enabled: Boolean) {
+        speakerphone = enabled
+        audioManager?.let { am ->
+            runCatching {
+                @Suppress("DEPRECATION")
+                am.isSpeakerphoneOn = enabled
+            }
+        }
+    }
 
     @SuppressLint("MissingPermission")
     fun start(): Boolean {
@@ -45,7 +71,7 @@ class LocalMicAudioIo(
             prevSpeaker = am.isSpeakerphoneOn
             am.mode = AudioManager.MODE_IN_COMMUNICATION
             @Suppress("DEPRECATION")
-            am.isSpeakerphoneOn = true
+            am.isSpeakerphoneOn = speakerphone
 
             val minRec = AudioRecord.getMinBufferSize(
                 MediaStream.SAMPLE_RATE,
@@ -107,6 +133,7 @@ class LocalMicAudioIo(
 
     override fun clearPlayback() {
         playbackQueue.clear()
+        onOutputLevel?.invoke(0f)
         runCatching {
             track?.pause()
             track?.flush()
@@ -117,6 +144,8 @@ class LocalMicAudioIo(
     fun stop() {
         running = false
         playbackQueue.clear()
+        onInputLevel?.invoke(0f)
+        onOutputLevel?.invoke(0f)
         threads.forEach(Thread::interrupt)
         runCatching { record?.stop() }
         runCatching { track?.stop() }
@@ -146,7 +175,14 @@ class LocalMicAudioIo(
                 if (n <= 0) return
                 read += n
             }
-            if (running) onMicFrame(frame.copyOf(read))
+            if (!running) break
+            if (muted) {
+                onInputLevel?.invoke(0f)
+                continue
+            }
+            val copy = frame.copyOf(read)
+            onInputLevel?.invoke(computeRmsLevel(copy))
+            onMicFrame(copy)
         }
     }
 
@@ -156,7 +192,12 @@ class LocalMicAudioIo(
                 playbackQueue.poll(100, TimeUnit.MILLISECONDS)
             } catch (_: InterruptedException) {
                 return
-            } ?: continue
+            }
+            if (chunk == null) {
+                onOutputLevel?.invoke(0f)
+                continue
+            }
+            onOutputLevel?.invoke(computeRmsLevel(chunk))
             trk.write(chunk, 0, chunk.size)
         }
     }
@@ -167,7 +208,24 @@ class LocalMicAudioIo(
         .setChannelMask(channelMask)
         .build()
 
-    private companion object {
-        const val TAG = "LocalMicAudioIo"
+    companion object {
+        private const val TAG = "LocalMicAudioIo"
+
+        /** Normalized RMS meter level (`0f..1f`) for 16-bit little-endian mono PCM frames. */
+        fun computeRmsLevel(pcm16le: ByteArray): Float {
+            val samples = pcm16le.size / 2
+            if (samples <= 0) return 0f
+            var sumSq = 0.0
+            var i = 0
+            while (i + 1 < pcm16le.size) {
+                val lo = pcm16le[i].toInt() and 0xFF
+                val hi = pcm16le[i + 1].toInt()
+                val s = ((hi shl 8) or lo).toShort().toDouble()
+                sumSq += s * s
+                i += 2
+            }
+            val rms = kotlin.math.sqrt(sumSq / samples) / 14_000.0
+            return rms.toFloat().coerceIn(0f, 1f)
+        }
     }
 }

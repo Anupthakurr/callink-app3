@@ -26,6 +26,7 @@ class SettingsStore(context: Context) {
                 ?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_MODEL,
             voice = prefs.getString(KEY_VOICE, AppSettings.DEFAULT_VOICE)
                 ?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_VOICE,
+            defaultLanguage = AppSettings.languageByCode(prefs.getString(KEY_DEFAULT_LANGUAGE, AppSettings.DEFAULT_LANGUAGE)).code,
             ownerName = prefs.getString(KEY_OWNER_NAME, "Me")
                 ?.takeIf { it.isNotBlank() } ?: "Me",
             ownerAbout = prefs.getString(KEY_OWNER_ABOUT, "").orEmpty(),
@@ -37,6 +38,7 @@ class SettingsStore(context: Context) {
             restAllowLan = prefs.getBoolean(KEY_REST_ALLOW_LAN, false),
             restPort = prefs.getInt(KEY_REST_PORT, AppSettings.DEFAULT_REST_PORT).coerceIn(1024, 65535),
             preferredPhoneAccountId = prefs.getString(KEY_PREFERRED_PHONE_ACCOUNT, "").orEmpty(),
+            callRecordingEnabled = prefs.getBoolean(KEY_CALL_RECORDING_ENABLED, false),
             restApiKey = restKey,
             internalToken = internalToken,
         )
@@ -48,6 +50,7 @@ class SettingsStore(context: Context) {
             .putString(KEY_GEMINI_API_KEY, settings.geminiApiKey.trim())
             .putString(KEY_GEMINI_MODEL, settings.geminiModel.trim().ifBlank { AppSettings.DEFAULT_MODEL })
             .putString(KEY_VOICE, settings.voice.trim().ifBlank { AppSettings.DEFAULT_VOICE })
+            .putString(KEY_DEFAULT_LANGUAGE, AppSettings.languageByCode(settings.defaultLanguage).code)
             .putString(KEY_OWNER_NAME, settings.ownerName.trim().ifBlank { "Me" })
             .putString(KEY_OWNER_ABOUT, settings.ownerAbout.trim())
             .putBoolean(KEY_AUTO_ANSWER, settings.autoAnswer)
@@ -58,7 +61,18 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_REST_ALLOW_LAN, settings.restAllowLan)
             .putInt(KEY_REST_PORT, settings.restPort.coerceIn(1024, 65535))
             .putString(KEY_PREFERRED_PHONE_ACCOUNT, settings.preferredPhoneAccountId.trim())
+            .putBoolean(KEY_CALL_RECORDING_ENABLED, settings.callRecordingEnabled)
             .commit()
+    }
+
+    @Synchronized
+    fun setDefaultLanguage(languageCode: String) {
+        prefs.edit().putString(KEY_DEFAULT_LANGUAGE, AppSettings.languageByCode(languageCode).code).commit()
+    }
+
+    @Synchronized
+    fun setCallRecordingEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CALL_RECORDING_ENABLED, enabled).commit()
     }
 
     @Synchronized
@@ -86,6 +100,7 @@ class SettingsStore(context: Context) {
         const val KEY_GEMINI_API_KEY = "gemini_api_key"
         const val KEY_GEMINI_MODEL = "gemini_model"
         const val KEY_VOICE = "voice"
+        const val KEY_DEFAULT_LANGUAGE = "default_language"
         const val KEY_OWNER_NAME = "owner_name"
         const val KEY_OWNER_ABOUT = "owner_about"
         const val KEY_AUTO_ANSWER = "auto_answer"
@@ -96,6 +111,7 @@ class SettingsStore(context: Context) {
         const val KEY_REST_ALLOW_LAN = "rest_allow_lan"
         const val KEY_REST_PORT = "rest_port"
         const val KEY_PREFERRED_PHONE_ACCOUNT = "preferred_phone_account_id"
+        const val KEY_CALL_RECORDING_ENABLED = "call_recording_enabled"
         const val KEY_REST_API_KEY = "rest_api_key"
         const val KEY_INTERNAL_TOKEN = "internal_token"
     }

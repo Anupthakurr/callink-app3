@@ -20,10 +20,10 @@
             android:id="@+id/backButton"
             style="@style/Cm.Button"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:minHeight="36dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:layout_height="38dp"
+            android:minHeight="38dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
             android:text="Back"
             android:textSize="13sp" />
 
@@ -34,16 +34,16 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
             android:layout_weight="1"
-            android:text="Call details" />
+            android:text="Call summary" />
 
         <Button
             android:id="@+id/deleteButton"
             style="@style/Cm.Button"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:minHeight="36dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:layout_height="38dp"
+            android:minHeight="38dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
             android:text="Delete"
             android:textColor="@color/bad"
             android:textSize="13sp" />
@@ -62,31 +62,132 @@
             android:paddingEnd="16dp"
             android:paddingBottom="28dp">
 
+            <!-- Hero Header Summary Card -->
             <LinearLayout
-                style="@style/Cm.Panel"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content">
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_hero_card"
+                android:elevation="4dp"
+                android:orientation="vertical"
+                android:padding="18dp">
 
                 <TextView
                     android:id="@+id/detailNumber"
-                    style="@style/Cm.Title"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:letterSpacing="-0.02"
+                    android:textColor="@color/hero_ink"
+                    android:textSize="24sp" />
 
                 <TextView
                     android:id="@+id/detailMeta"
-                    style="@style/Cm.Muted"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp" />
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingMultiplier="1.25"
+                    android:textColor="@color/hero_muted"
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/detailPrompt"
-                    style="@style/Cm.Muted"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_status_tile"
+                    android:padding="12dp"
+                    android:textColor="@color/hero_ink"
+                    android:textSize="13sp"
                     android:visibility="gone" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/recordingPanel"
+                style="@style/Cm.Panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:elevation="2dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Cm.Heading"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Call Recording" />
+
+                    <TextView
+                        android:id="@+id/recordingMetaText"
+                        style="@style/Cm.Muted"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <FrameLayout
+                        android:id="@+id/detailPlayButton"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="@drawable/bg_ai_orb">
+
+                        <ImageView
+                            android:id="@+id/detailPlayIcon"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="Play or pause recording"
+                            android:src="@drawable/ic_play" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <SeekBar
+                            android:id="@+id/detailSeekBar"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingStart="0dp"
+                            android:paddingEnd="0dp" />
+
+                        <TextView
+                            android:id="@+id/detailTimeText"
+                            style="@style/Cm.Muted"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="0:00 / 0:00"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/deleteRecordingButton"
+                    style="@style/Cm.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginTop="10dp"
+                    android:minHeight="36dp"
+                    android:text="Delete recording"
+                    android:textColor="@color/bad"
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -94,21 +195,23 @@
                 style="@style/Cm.Panel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="14dp"
+                android:elevation="2dp"
                 android:visibility="gone">
 
                 <TextView
                     style="@style/Cm.Heading"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="AI Message / Summary" />
+                    android:text="AI Outcome &amp; Message" />
 
                 <TextView
                     android:id="@+id/messageBody"
                     style="@style/Cm.Body"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingMultiplier="1.35"
                     android:textSize="14sp" />
             </LinearLayout>
 
@@ -116,13 +219,14 @@
                 style="@style/Cm.Panel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp">
+                android:layout_marginTop="14dp"
+                android:elevation="2dp">
 
                 <TextView
                     style="@style/Cm.Heading"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Transcript" />
+                    android:text="Conversation Transcript" />
 
                 <LinearLayout
                     android:id="@+id/detailTranscript"
@@ -136,21 +240,24 @@
                 style="@style/Cm.Panel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp">
+                android:layout_marginTop="14dp"
+                android:elevation="2dp">
 
                 <TextView
                     style="@style/Cm.Heading"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Events" />
+                    android:text="Event Timeline" />
 
                 <TextView
                     android:id="@+id/detailEvents"
                     style="@style/Cm.Muted"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:textSize="12sp" />
+                    android:layout_marginTop="8dp"
+                    android:fontFamily="monospace"
+                    android:lineSpacingMultiplier="1.35"
+                    android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>

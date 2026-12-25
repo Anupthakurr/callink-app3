@@ -1,5 +1,8 @@
 package com.callmind.ai.ui
 
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.res.ColorStateList
 import android.os.Bundle
@@ -8,6 +11,7 @@ import android.os.Looper
 import android.telecom.Call
 import android.view.View
 import android.view.WindowInsets
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.Button
 import android.widget.GridLayout
 import android.widget.LinearLayout
@@ -29,6 +33,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
     private lateinit var aiErrorText: TextView
     private lateinit var transcriptScroll: ScrollView
     private lateinit var transcriptContainer: LinearLayout
+    private lateinit var aiOrbRing: View
     private lateinit var simPickerPanel: View
     private lateinit var simButtonsContainer: LinearLayout
     private lateinit var rememberSimSwitch: Switch
@@ -39,6 +44,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
     private lateinit var endButton: Button
     private lateinit var keypad: GridLayout
 
+    private var orbAnimator: ObjectAnimator? = null
     private val handler = Handler(Looper.getMainLooper())
     private var testStartedAtMs = 0L
     private var simPickerCallId: String? = null
@@ -69,6 +75,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
         aiErrorText = findViewById(R.id.aiErrorText)
         transcriptScroll = findViewById(R.id.transcriptScroll)
         transcriptContainer = findViewById(R.id.transcriptContainer)
+        aiOrbRing = findViewById(R.id.aiOrbRing)
         simPickerPanel = findViewById(R.id.simPickerPanel)
         simButtonsContainer = findViewById(R.id.simButtonsContainer)
         rememberSimSwitch = findViewById(R.id.rememberSimSwitch)
@@ -139,10 +146,35 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
     }
 
     override fun onStop() {
+        stopOrbPulse()
         handler.removeCallbacks(ticker)
         CallRegistry.removeListener(this)
         CallMindBackend.removeListener(this)
         super.onStop()
+    }
+
+    private fun startOrbPulse() {
+        if (orbAnimator?.isRunning == true) return
+        orbAnimator = ObjectAnimator.ofPropertyValuesHolder(
+            aiOrbRing,
+            PropertyValuesHolder.ofFloat(View.SCALE_X, 0.92f, 1.18f),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.92f, 1.18f),
+            PropertyValuesHolder.ofFloat(View.ALPHA, 0.9f, 0.2f),
+        ).apply {
+            duration = 1_300L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+            start()
+        }
+    }
+
+    private fun stopOrbPulse() {
+        orbAnimator?.cancel()
+        orbAnimator = null
+        aiOrbRing.scaleX = 1f
+        aiOrbRing.scaleY = 1f
+        aiOrbRing.alpha = 0.7f
     }
 
     override fun onCallsChanged() {
@@ -156,7 +188,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
     private fun buildKeypad() {
         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#").forEach { digit ->
             keypad.addView(
-                Button(this, null, 0, R.style.Cm_Button).apply {
+                Button(this, null, 0, R.style.Cm_Button_InCallGhost).apply {
                     text = digit
                     textSize = 20f
                     setOnClickListener {
@@ -255,7 +287,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
         }
         for (option in options) {
             simButtonsContainer.addView(
-                Button(this, null, 0, R.style.Cm_Button_Solid).apply {
+                Button(this, null, 0, R.style.Cm_Button_Ai).apply {
                     text = option.label
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
@@ -279,7 +311,8 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
         val matches = live.callId == callId
         if (!matches && !showWhenActive) {
             aiStatusBanner.visibility = View.GONE
-            TranscriptRenderer.render(this, transcriptContainer, emptyList(), "")
+            TranscriptRenderer.render(this, transcriptContainer, emptyList(), "", darkSurface = true)
+            stopOrbPulse()
             return
         }
         aiStatusBanner.visibility = View.VISIBLE
@@ -299,7 +332,8 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
 
         val lines = if (matches) live.transcript else CallMindBackend.getTranscript(callId)
         val emptyMsg = if (status == "live") "Listening... live transcript will appear here." else ""
-        TranscriptRenderer.render(this, transcriptContainer, lines, emptyMsg)
+        TranscriptRenderer.render(this, transcriptContainer, lines, emptyMsg, darkSurface = true)
+        if (status == "live" || status == "connecting") startOrbPulse() else stopOrbPulse()
         transcriptScroll.post { transcriptScroll.fullScroll(View.FOCUS_DOWN) }
     }
 

@@ -39,6 +39,7 @@ class GeminiLiveCallAgent(private val options: Options) {
         val voice: String,
         val systemPrompt: String,
         val ownerName: String,
+        val defaultLanguage: String = "auto",
         val maxDurationMinutes: Int = 5,
         val sink: AudioSink,
         val onStatus: (status: String, error: String?) -> Unit,
@@ -105,6 +106,15 @@ class GeminiLiveCallAgent(private val options: Options) {
         ws.send(GeminiLiveProtocol.buildAudioMessage(b64, MediaStream.SAMPLE_RATE))
     }
 
+    /** Sends a typed test message into an active live session (used by the in-app Voice Studio). */
+    fun sendUserText(text: String): Boolean {
+        val clean = text.trim()
+        if (clean.isEmpty() || closed.get() || !setupReady.get()) return false
+        val ws = socket ?: return false
+        appendTranscript("caller", clean)
+        return ws.send(GeminiLiveProtocol.buildClientTextTurn(clean))
+    }
+
     fun snapshotTranscript(): List<TranscriptLine> = synchronized(transcriptLines) {
         transcriptLines.toList()
     }
@@ -129,7 +139,7 @@ class GeminiLiveCallAgent(private val options: Options) {
         val delayMs = if (options.direction == "outgoing") 300L else 50L
         scheduler.schedule({
             if (closed.get()) return@schedule
-            val trigger = PromptBuilder.greetingTrigger(options.direction)
+            val trigger = PromptBuilder.greetingTrigger(options.direction, options.defaultLanguage)
             socket?.send(GeminiLiveProtocol.buildClientTextTurn(trigger))
         }, delayMs, TimeUnit.MILLISECONDS)
     }
