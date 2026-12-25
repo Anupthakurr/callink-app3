@@ -14,6 +14,7 @@ import com.callmind.ai.security.AppSecurity
 import com.callmind.ai.telecom.CallState
 import com.callmind.ai.telecom.CallStateMapper
 import com.callmind.ai.telecom.PhoneContacts
+import com.callmind.ai.telecom.SpamClassifier
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -447,5 +448,24 @@ class CallMindCoreTest {
         )
         assertTrue(tampered.tampered)
         assertEquals(6, tampered.reasons.size)
+    }
+
+    @Test
+    fun spamListOnlyFlagsManuallyMarkedNumbers() {
+        val contacts = listOf(
+            PhoneContacts.ContactEntry("1", "Mom", "+91 98765 43210", "+919876543210", "Mobile", starred = true),
+            PhoneContacts.ContactEntry("2", "Loan Offer", "+91 14088 12345", "+911408812345", "Work", starred = false),
+        )
+        assertTrue(!SpamClassifier.isSpam("+91 14088 12345", emptySet()))
+        assertTrue(SpamClassifier.buildSpamList(contacts, emptyList(), emptySet()).isEmpty())
+
+        val blocked = setOf(SpamClassifier.matchKey("+91 14088 12345"))
+        assertTrue(SpamClassifier.isSpam("1408812345", blocked))
+        assertTrue(!SpamClassifier.isSpam("+91 98765 43210", blocked))
+
+        val list = SpamClassifier.buildSpamList(contacts, emptyList(), blocked)
+        assertEquals(1, list.size)
+        assertEquals("Loan Offer", list.single().name)
+        assertEquals(1, SpamClassifier.filterSpam(list, "14088").size)
     }
 }

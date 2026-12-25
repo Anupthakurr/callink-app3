@@ -116,68 +116,145 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- Filter Chips -->
-    <LinearLayout
+    <!-- Filter Chips (scrollable so All / Starred / Call History / Spam fit cleanly on every phone) -->
+    <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/contactsFilterAll"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_chip_selected"
+                android:fontFamily="sans-serif-medium"
+                android:paddingStart="14dp"
+                android:paddingTop="7dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="7dp"
+                android:text="All"
+                android:textColor="@color/hero_ink"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/contactsFilterStarred"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_chip"
+                android:fontFamily="sans-serif-medium"
+                android:paddingStart="14dp"
+                android:paddingTop="7dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="7dp"
+                android:text="Starred"
+                android:textColor="@color/ink"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/contactsFilterRecents"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_chip"
+                android:fontFamily="sans-serif-medium"
+                android:paddingStart="14dp"
+                android:paddingTop="7dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="7dp"
+                android:text="Call History"
+                android:textColor="@color/ink"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/contactsFilterSpam"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_chip"
+                android:fontFamily="sans-serif-medium"
+                android:paddingStart="14dp"
+                android:paddingTop="7dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="7dp"
+                android:text="Spam"
+                android:textColor="@color/bad"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <!-- Spam Classification Shield Summary (shown on Spam tab) -->
+    <LinearLayout
+        android:id="@+id/contactsSpamBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_panel"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="10dp"
+        android:visibility="gone">
 
-        <TextView
-            android:id="@+id/contactsFilterAll"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_chip_selected"
-            android:fontFamily="sans-serif-medium"
-            android:paddingStart="16dp"
-            android:paddingTop="7dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="7dp"
-            android:text="All"
-            android:textColor="@color/hero_ink"
-            android:textSize="12sp" />
+        <FrameLayout
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_step_icon">
 
-        <TextView
-            android:id="@+id/contactsFilterStarred"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_chip"
-            android:fontFamily="sans-serif-medium"
-            android:paddingStart="14dp"
-            android:paddingTop="7dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="7dp"
-            android:text="Starred"
-            android:textColor="@color/ink"
-            android:textSize="12sp" />
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_shield"
+                android:tint="@color/bad" />
+        </FrameLayout>
 
-        <TextView
-            android:id="@+id/contactsFilterRecents"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_chip"
-            android:fontFamily="sans-serif-medium"
-            android:paddingStart="14dp"
-            android:paddingTop="7dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="7dp"
-            android:text="Call History"
-            android:textColor="@color/ink"
-            android:textSize="12sp" />
-
-        <TextView
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
-            android:gravity="end"
-            android:maxLines="1"
-            android:text="Tap to select"
-            android:textColor="@color/muted"
-            android:textSize="10sp" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/contactsSpamSummaryText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="On-device Spam Shield"
+                android:textColor="@color/ink"
+                android:textSize="12sp" />
+
+            <TextView
+                style="@style/Cm.Muted"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Manually marked spam numbers. Stored locally."
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/contactsAddSpamButton"
+            style="@style/Cm.Button"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:minHeight="34dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="+ Add"
+            android:textColor="@color/bad"
+            android:textSize="11sp" />
     </LinearLayout>
 
     <!-- Optional Call Log Permission Banner (shown in Call History if READ_CALL_LOG not granted) -->

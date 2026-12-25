@@ -25,6 +25,7 @@ import android.widget.Toast
 import com.callmind.ai.R
 import com.callmind.ai.backend.CallMindBackend
 import com.callmind.ai.telecom.PhoneContacts
+import com.callmind.ai.telecom.SpamClassifier
 import java.util.concurrent.Executors
 
 /**
@@ -35,7 +36,7 @@ import java.util.concurrent.Executors
 class ContactsActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
 
-    private enum class FilterMode { ALL, STARRED, RECENTS }
+    private enum class FilterMode { ALL, STARRED, RECENTS, SPAM }
 
     private lateinit var countText: TextView
     private lateinit var searchInput: EditText
@@ -43,6 +44,9 @@ class ContactsActivity : Activity() {
     private lateinit var filterAll: TextView
     private lateinit var filterStarred: TextView
     private lateinit var filterRecents: TextView
+    private lateinit var filterSpam: TextView
+    private lateinit var spamBanner: View
+    private lateinit var spamSummaryText: TextView
     private lateinit var callLogBanner: View
     private lateinit var permissionCard: View
     private lateinit var grantButton: Button
@@ -55,15 +59,24 @@ class ContactsActivity : Activity() {
     private var visibleContacts: List<PhoneContacts.ContactEntry> = emptyList()
     private var allRecents: List<PhoneContacts.RecentCallEntry> = emptyList()
     private var visibleRecents: List<PhoneContacts.RecentCallEntry> = emptyList()
+    private var allSpam: List<SpamClassifier.SpamItem> = emptyList()
+    private var visibleSpam: List<SpamClassifier.SpamItem> = emptyList()
+    private var blockedKeys: Set<String> = emptySet()
     private var filterMode = FilterMode.ALL
     private var pendingCall: Triple<String, Boolean, String?>? = null
 
     private val adapter = object : BaseAdapter() {
-        override fun getCount(): Int =
-            if (filterMode == FilterMode.RECENTS) visibleRecents.size else visibleContacts.size
+        override fun getCount(): Int = when (filterMode) {
+            FilterMode.RECENTS -> visibleRecents.size
+            FilterMode.SPAM -> visibleSpam.size
+            else -> visibleContacts.size
+        }
 
-        override fun getItem(position: Int): Any =
-            if (filterMode == FilterMode.RECENTS) visibleRecents[position] else visibleContacts[position]
+        override fun getItem(position: Int): Any = when (filterMode) {
+            FilterMode.RECENTS -> visibleRecents[position]
+            FilterMode.SPAM -> visibleSpam[position]
+            else -> visibleContacts[position]
+        }
 
         override fun getItemId(position: Int): Long = position.toLong()
 
@@ -72,49 +85,92 @@ class ContactsActivity : Activity() {
                 .inflate(R.layout.item_contact_row, parent, false)
             val holder = (view.tag as? RowHolder) ?: RowHolder(view).also { view.tag = it }
 
-            if (filterMode == FilterMode.RECENTS) {
-                val entry = visibleRecents[position]
-                bindAvatar(holder, entry.name, entry.photoUri)
-                holder.name.text = if (entry.isAiCall) "${entry.name} · AI" else entry.name
-                holder.star.visibility = View.GONE
-                val arrow = when (entry.callType) {
-                    "incoming" -> "↙ In"
-                    "missed" -> "✕ Missed"
-                    "rejected" -> "✕ Declined"
-                    else -> "↗ Out"
+            when (filterMode) {
+                FilterMode.SPAM -> {
+                    val item = visibleSpam[position]
+                    bindAvatar(holder, item.name, item.photoUri)
+                    holder.name.text = item.name
+                    holder.star.visibility = View.GONE
+                    bindSpamBadge(holder.spamBadge, isSpam = true)
+                    val time = PhoneContacts.formatRecentTime(item.lastTimestampMs)
+                    holder.number.text = if (time.isNotEmpty()) "${item.number} · $time" else item.number
+                    holder.number.setTextColor(getColor(R.color.bad))
+                    bindSpamButton(holder.spamButton, item.name, item.number, isSpam = true)
+                    holder.aiButton.setOnClickListener { showAiCallDialog(item.name, item.number) }
+                    holder.manualButton.setOnClickListener { placeContactCall(item.number, useAi = false, goal = null) }
                 }
-                val dur = PhoneContacts.formatCallDuration(entry.durationSec)
-                val time = PhoneContacts.formatRecentTime(entry.timestampMs)
-                holder.number.text = buildString {
-                    append(arrow)
-                    if (time.isNotEmpty()) append(" · ").append(time)
-                    if (dur.isNotEmpty()) append(" · ").append(dur)
-                    if (entry.name != entry.number) append(" · ").append(entry.number)
+                FilterMode.RECENTS -> {
+                    val entry = visibleRecents[position]
+                    bindAvatar(holder, entry.name, entry.photoUri)
+                    holder.name.text = if (entry.isAiCall) "${entry.name} · AI" else entry.name
+                    holder.star.visibility = View.GONE
+                    val flagged = SpamClassifier.isSpam(entry.number, blockedKeys)
+                    bindSpamBadge(holder.spamBadge, isSpam = flagged)
+                    val arrow = when (entry.callType) {
+                        "incoming" -> "↙ In"
+                        "missed" -> "✕ Missed"
+                        "rejected" -> "✕ Declined"
+                        else -> "↗ Out"
+                    }
+                    val dur = PhoneContacts.formatCallDuration(entry.durationSec)
+                    val time = PhoneContacts.formatRecentTime(entry.timestampMs)
+                    holder.number.text = buildString {
+                        append(arrow)
+                        if (time.isNotEmpty()) append(" · ").append(time)
+                        if (dur.isNotEmpty()) append(" · ").append(dur)
+                        if (entry.name != entry.number) append(" · ").append(entry.number)
+                    }
+                    holder.number.setTextColor(
+                        getColor(
+                            if (flagged || entry.callType == "missed" || entry.callType == "rejected") R.color.bad else R.color.muted,
+                        ),
+                    )
+                    bindSpamButton(holder.spamButton, entry.name, entry.number, isSpam = flagged)
+                    holder.aiButton.setOnClickListener { showAiCallDialog(entry.name, entry.number) }
+                    holder.manualButton.setOnClickListener { placeContactCall(entry.number, useAi = false, goal = null) }
                 }
-                holder.number.setTextColor(
-                    getColor(
-                        if (entry.callType == "missed" || entry.callType == "rejected") R.color.bad else R.color.muted,
-                    ),
-                )
-                holder.aiButton.setOnClickListener {
-                    showAiCallDialog(entry.name, entry.number)
-                }
-                holder.manualButton.setOnClickListener {
-                    placeContactCall(entry.number, useAi = false, goal = null)
-                }
-            } else {
-                val entry = visibleContacts[position]
-                bindAvatar(holder, entry.name, entry.photoUri)
-                holder.name.text = entry.name
-                holder.star.visibility = if (entry.starred) View.VISIBLE else View.GONE
-                holder.number.text = "${entry.number} · ${entry.label}"
-                holder.number.setTextColor(getColor(R.color.muted))
-                holder.aiButton.setOnClickListener { showAiCallDialog(entry.name, entry.number) }
-                holder.manualButton.setOnClickListener {
-                    placeContactCall(entry.number, useAi = false, goal = null)
+                else -> {
+                    val entry = visibleContacts[position]
+                    bindAvatar(holder, entry.name, entry.photoUri)
+                    holder.name.text = entry.name
+                    holder.star.visibility = if (entry.starred) View.VISIBLE else View.GONE
+                    val flagged = SpamClassifier.isSpam(entry.number, blockedKeys)
+                    bindSpamBadge(holder.spamBadge, isSpam = flagged)
+                    holder.number.text = "${entry.number} · ${entry.label}"
+                    holder.number.setTextColor(getColor(if (flagged) R.color.bad else R.color.muted))
+                    bindSpamButton(holder.spamButton, entry.name, entry.number, isSpam = flagged)
+                    holder.aiButton.setOnClickListener { showAiCallDialog(entry.name, entry.number) }
+                    holder.manualButton.setOnClickListener { placeContactCall(entry.number, useAi = false, goal = null) }
                 }
             }
             return view
+        }
+    }
+
+    private fun bindSpamBadge(badge: TextView, isSpam: Boolean) {
+        if (isSpam) {
+            badge.visibility = View.VISIBLE
+            badge.text = "SPAM"
+            badge.setTextColor(getColor(R.color.bad))
+            badge.setBackgroundResource(R.drawable.bg_chip)
+            badge.backgroundTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.bad_bg))
+        } else {
+            badge.visibility = View.GONE
+        }
+    }
+
+    private fun bindSpamButton(btn: Button, name: String, number: String, isSpam: Boolean) {
+        btn.text = if (isSpam) "Not Spam" else "Mark Spam"
+        btn.setTextColor(getColor(if (isSpam) R.color.live_text else R.color.bad))
+        btn.setOnClickListener {
+            if (isSpam) {
+                SpamClassifier.unmarkSpam(this, number)
+                toast("Removed $name from Spam")
+            } else {
+                SpamClassifier.markSpam(this, number)
+                toast("Marked $name as Spam")
+            }
+            refreshSpamListOnly()
         }
     }
 
@@ -137,10 +193,12 @@ class ContactsActivity : Activity() {
         val avatarText: TextView = root.findViewById(R.id.contactAvatarText)
         val avatarImage: ImageView = root.findViewById(R.id.contactAvatarImage)
         val name: TextView = root.findViewById(R.id.contactNameText)
+        val spamBadge: TextView = root.findViewById(R.id.contactSpamBadge)
         val star: TextView = root.findViewById(R.id.contactStarBadge)
         val number: TextView = root.findViewById(R.id.contactNumberText)
         val aiButton: Button = root.findViewById(R.id.contactAiCallButton)
         val manualButton: Button = root.findViewById(R.id.contactManualCallButton)
+        val spamButton: Button = root.findViewById(R.id.contactMarkSpamButton)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -159,6 +217,10 @@ class ContactsActivity : Activity() {
         filterAll = findViewById(R.id.contactsFilterAll)
         filterStarred = findViewById(R.id.contactsFilterStarred)
         filterRecents = findViewById(R.id.contactsFilterRecents)
+        filterSpam = findViewById(R.id.contactsFilterSpam)
+        spamBanner = findViewById(R.id.contactsSpamBanner)
+        spamSummaryText = findViewById(R.id.contactsSpamSummaryText)
+        findViewById<Button>(R.id.contactsAddSpamButton).setOnClickListener { showReportSpamDialog() }
         callLogBanner = findViewById(R.id.contactsCallLogBanner)
         findViewById<Button>(R.id.contactsGrantCallLogButton).setOnClickListener {
             requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), REQ_READ_CALL_LOG)
@@ -174,12 +236,19 @@ class ContactsActivity : Activity() {
         listView = findViewById(R.id.contactsListView)
         listView.adapter = adapter
         listView.setOnItemClickListener { _, _, position, _ ->
-            val (name, number) = if (filterMode == FilterMode.RECENTS) {
-                val r = visibleRecents.getOrNull(position) ?: return@setOnItemClickListener
-                r.name to r.number
-            } else {
-                val c = visibleContacts.getOrNull(position) ?: return@setOnItemClickListener
-                c.name to c.number
+            val (name, number) = when (filterMode) {
+                FilterMode.RECENTS -> {
+                    val r = visibleRecents.getOrNull(position) ?: return@setOnItemClickListener
+                    r.name to r.number
+                }
+                FilterMode.SPAM -> {
+                    val s = visibleSpam.getOrNull(position) ?: return@setOnItemClickListener
+                    s.name to s.number
+                }
+                else -> {
+                    val c = visibleContacts.getOrNull(position) ?: return@setOnItemClickListener
+                    c.name to c.number
+                }
             }
             setResult(
                 RESULT_OK,
@@ -195,6 +264,7 @@ class ContactsActivity : Activity() {
         filterAll.setOnClickListener { setFilter(FilterMode.ALL) }
         filterStarred.setOnClickListener { setFilter(FilterMode.STARRED) }
         filterRecents.setOnClickListener { setFilter(FilterMode.RECENTS) }
+        filterSpam.setOnClickListener { setFilter(FilterMode.SPAM) }
         grantButton.setOnClickListener { requestContactsPermissionOrSettings() }
 
         searchInput.addTextChangedListener(
@@ -211,7 +281,7 @@ class ContactsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (filterMode == FilterMode.RECENTS) {
+        if (filterMode == FilterMode.RECENTS || filterMode == FilterMode.SPAM) {
             loadData()
         } else if (hasContactsPermission()) {
             permissionCard.visibility = View.GONE
@@ -252,26 +322,40 @@ class ContactsActivity : Activity() {
     private fun loadData() {
         permissionCard.visibility = View.GONE
         emptyText.visibility = View.GONE
-        if (allContacts.isEmpty() && allRecents.isEmpty()) {
+        if (allContacts.isEmpty() && allRecents.isEmpty() && allSpam.isEmpty()) {
             listView.visibility = View.GONE
             loadingRow.visibility = View.VISIBLE
         }
-        countText.text = if (filterMode == FilterMode.RECENTS) "Loading call history..." else "Loading contacts..."
+        countText.text = when (filterMode) {
+            FilterMode.RECENTS -> "Loading call history..."
+            FilterMode.SPAM -> "Loading spam list..."
+            else -> "Loading contacts..."
+        }
         val canReadContacts = hasContactsPermission()
         val canReadLog = hasCallLogPermission()
+        val blocked = SpamClassifier.getBlockedSet(this)
         io.execute {
             val loadedContacts = if (canReadContacts) PhoneContacts.loadAll(this) else emptyList()
             val sysLog = if (canReadLog) PhoneContacts.loadSystemCallLog(this, loadedContacts, 150) else emptyList()
             val appCalls = CallMindBackend.listCalls(120)
             val mergedRecents = PhoneContacts.mergeRecents(sysLog, appCalls, loadedContacts)
+            val spamList = SpamClassifier.buildSpamList(loadedContacts, mergedRecents, blocked)
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
+                blockedKeys = blocked
                 allContacts = loadedContacts
                 allRecents = mergedRecents
+                allSpam = spamList
                 loadingRow.visibility = View.GONE
                 applyFilter()
             }
         }
+    }
+
+    private fun refreshSpamListOnly() {
+        blockedKeys = SpamClassifier.getBlockedSet(this)
+        allSpam = SpamClassifier.buildSpamList(allContacts, allRecents, blockedKeys)
+        applyFilter()
     }
 
     private fun setFilter(mode: FilterMode) {
@@ -280,13 +364,19 @@ class ContactsActivity : Activity() {
             filterAll to (mode == FilterMode.ALL),
             filterStarred to (mode == FilterMode.STARRED),
             filterRecents to (mode == FilterMode.RECENTS),
+            filterSpam to (mode == FilterMode.SPAM),
         ).forEach { (view, selected) ->
             view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
-            view.setTextColor(getColor(if (selected) R.color.hero_ink else R.color.ink))
+            val textColor = when {
+                selected -> R.color.hero_ink
+                view === filterSpam -> R.color.bad
+                else -> R.color.ink
+            }
+            view.setTextColor(getColor(textColor))
         }
-        if (mode == FilterMode.RECENTS) {
+        if (mode == FilterMode.RECENTS || mode == FilterMode.SPAM) {
             permissionCard.visibility = View.GONE
-            if (allRecents.isEmpty()) loadData() else applyFilter()
+            if (allRecents.isEmpty() && allSpam.isEmpty()) loadData() else applyFilter()
         } else if (!hasContactsPermission()) {
             showPermissionState()
         } else {
@@ -296,6 +386,31 @@ class ContactsActivity : Activity() {
 
     private fun applyFilter() {
         val q = searchInput.text?.toString().orEmpty()
+        filterSpam.text = if (allSpam.isNotEmpty()) "Spam (${allSpam.size})" else "Spam"
+
+        if (filterMode == FilterMode.SPAM) {
+            permissionCard.visibility = View.GONE
+            callLogBanner.visibility = View.GONE
+            spamBanner.visibility = View.VISIBLE
+            spamSummaryText.text = if (allSpam.size == 1) "1 number marked as spam" else "${allSpam.size} numbers marked as spam"
+            visibleSpam = SpamClassifier.filterSpam(allSpam, q)
+            adapter.notifyDataSetChanged()
+            countText.text = when {
+                allSpam.isEmpty() -> "No spam numbers saved"
+                q.isNotBlank() -> "${visibleSpam.size} of ${allSpam.size} spam numbers"
+                else -> "${allSpam.size} spam numbers"
+            }
+            emptyText.text = if (allSpam.isEmpty()) {
+                "No numbers marked as spam yet.\nTap Mark Spam on any contact or call."
+            } else {
+                "No spam numbers match \"$q\"."
+            }
+            emptyText.visibility = if (visibleSpam.isEmpty()) View.VISIBLE else View.GONE
+            listView.visibility = if (visibleSpam.isEmpty()) View.GONE else View.VISIBLE
+            return
+        }
+        spamBanner.visibility = View.GONE
+
         if (filterMode == FilterMode.RECENTS) {
             permissionCard.visibility = View.GONE
             callLogBanner.visibility = if (hasCallLogPermission()) View.GONE else View.VISIBLE
@@ -328,6 +443,38 @@ class ContactsActivity : Activity() {
         }
         emptyText.visibility = if (visibleContacts.isEmpty()) View.VISIBLE else View.GONE
         listView.visibility = if (visibleContacts.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun showReportSpamDialog() {
+        val input = EditText(this).apply {
+            setBackgroundResource(R.drawable.bg_field)
+            hint = "+91 98765 43210"
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            setTextColor(getColor(R.color.ink))
+            setHintTextColor(getColor(R.color.hint))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), dp(4))
+            addView(input)
+        }
+        AlertDialog.Builder(this, R.style.Cm_Dialog)
+            .setTitle("Add spam number")
+            .setMessage("Saved locally on this phone and badged across Contacts & Call History.")
+            .setView(box)
+            .setPositiveButton("Mark Spam") { _, _ ->
+                val raw = input.text.toString().trim()
+                if (SpamClassifier.matchKey(raw).isEmpty()) {
+                    toast("Enter a valid phone number")
+                } else {
+                    SpamClassifier.markSpam(this, raw)
+                    refreshSpamListOnly()
+                    toast("Marked $raw as Spam")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun showAiCallDialog(name: String, number: String) {

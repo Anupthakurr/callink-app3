@@ -14,8 +14,9 @@ GoCall.AI turns an Android phone's SIM card into an autonomous AI calling assist
 
 ## Features
 
-- **On-Device Contacts Browser & Call History**
-  - Tap **Contacts** right beside the phone number field to browse all contacts on the device (`READ_CONTACTS`, stays 100% local on the phone), filter by **All**, **Starred**, or **Call History** (merges Android's `READ_CALL_LOG` with GoCall.AI's SQLite call history, tagging AI calls and missed/declined calls), search instantly by name or digits, select a contact into the dialer composer, or launch an **AI Call** / **Call** directly from any row.
+- **On-Device Contacts Browser, Call History & Manual Spam List**
+  - Tap **Contacts** right beside the phone number field to browse all contacts on the device (`READ_CONTACTS`, stays 100% local on the phone) and filter by **All**, **Starred**, **Call History** (merges Android's `READ_CALL_LOG` with GoCall.AI's SQLite call history, tagging AI calls and missed/declined calls), or **Spam**.
+  - **Manual-only Spam management:** Zero automatic guessing or scoring — numbers appear in **Spam** only when you explicitly tap **`Mark Spam`** on a row (or add a number with **`+ Add`** inside the **Spam** tab). Marked numbers show a rounded `SPAM` badge and flip the row button to **`Not Spam`**, stored locally on-device (`SharedPreferences`, last-10-digit matching).
 - **Make AI Outbound Calls**
   - Dial any phone number with a custom **AI Call Goal** (or one-tap presets like *Book table*, *Order status*, *Reminder*, *Callback*).
   - Once the remote party answers, the embedded Gemini Live agent opens the conversation, handles back-and-forth dialogue with barge-in support, saves a structured outcome (`save_call_summary`), and hangs up politely (`end_call`).
@@ -126,9 +127,10 @@ GoCall.AI is architected to eliminate extra server hops and lookup stalls on eve
    - **Phone Readiness checklist:** Guides through Default phone app, Call audio helper (with inline failure reason, **Open Developer options**, and **Re-pair** dialogs), Gemini API key, and Battery optimization exemption. Collapses into a single ready bar once all 4 pass.
    - **Launch a Call composer:** Phone number pill + **`Contacts`** button, AI Call Goal box + quick presets, **Start AI Call**, **Manual Dial**, and **Voice Studio**.
    - **AI Receptionist toggle:** Quick ON/OFF switch for automatic incoming AI call handling (shows grounded doc count when active).
-2. **Contacts & Call History (`ContactsActivity`)**
-   - Filter between **`All`**, **`Starred`**, and **`Call History`** (merges Android's `READ_CALL_LOG` with GoCall.AI's SQLite calls, tags AI calls, highlights missed/declined entries, and includes a fallback banner if `READ_CALL_LOG` isn't granted).
-   - Search instantaneously by name or phone digits, tap a row to select it into the dialer composer, or tap **`AI Call`** (inline goal dialog + presets) / **`Call`** right on any row.
+2. **Contacts, Call History & Spam (`ContactsActivity`)**
+   - Filter between **`All`**, **`Starred`**, **`Call History`** (merges Android's `READ_CALL_LOG` with GoCall.AI's SQLite calls), and **`Spam`** (live count + **`+ Add`** manual number entry — 100% local via `SpamClassifier.kt`, zero automatic classification).
+   - Two-row cards give names and phone numbers full width, display a rounded `SPAM` badge on marked numbers, and expose **`AI Call`** (inline goal dialog + presets), **`Call`**, and **`Mark Spam` / `Not Spam`** buttons on every row.
+   - Search instantaneously by name or phone digits, or tap any row to select it straight into the dialer composer.
 3. **Studio Tab (In-App Voice Studio)**
    - Always-dark testing stage with live pulsing orb (`VoicePulseView`), dual **Mic Input / AI Voice** RMS level meters, call timer, **Mute Mic**, **Speaker / Earpiece**, and **Rec: ON/OFF** toggles.
    - Simulate **Inbound Receptionist** or **Outbound AI Call**, switch **Voice** and **Starting Language** inline, inspect live transcript bubbles & saved tool output (`take_message` / `save_call_summary`), or send silent typed test turns.
@@ -159,10 +161,10 @@ GoCall.AI is architected to eliminate extra server hops and lookup stalls on eve
 
 ### Setup Steps on the Phone
 1. Install `app-debug.apk`.
-2. Open **GoCall.AI** and complete the 4 setup items on the **Call & AI** tab:
+2. Open **GoCall.AI** and complete the 4 setup items on the **Call** tab:
    - **1. Default phone app:** Tap **Set** and select **GoCall.AI**.
    - **2. Call audio helper:** While on Wi-Fi, tap **Set up**, enable **Developer options → Wireless debugging**, tap **Pair device with pairing code**, and enter the 6-digit code in the notification reply.
-   - **3. Gemini Live API key:** Open **Settings**, paste your Gemini API key, configure your name/voice/model (and preferred SIM on dual-SIM phones), and tap **Save Settings**.
+   - **3. Gemini Live API key:** Open **Config**, paste your Gemini API key, configure your name/voice/model (and preferred SIM on dual-SIM phones), and tap **Save Settings**.
    - **4. Background running:** Tap **Allow** to exempt the app from battery sleep so background auto-answer stays active.
 3. *(Xiaomi / MIUI / HyperOS devices)*:
    - To install via `adb install`, enable **Developer options → Install via USB** (keep the phone unlocked to accept the confirmation popup), or copy the APK and install it from File Manager.
@@ -174,7 +176,7 @@ GoCall.AI is architected to eliminate extra server hops and lookup stalls on eve
 ## Troubleshooting
 
 - **Call stays on "Calling..." and the other phone never rings (Dual-SIM):**
-  - Phones with two SIMs and no OS default calling SIM wait in `STATE_SELECT_PHONE_ACCOUNT`. Select **SIM 1** or **SIM 2** in the in-call picker (enable **Remember as default SIM**), or set **Calling SIM (Dual-SIM)** in **Settings**.
+  - Phones with two SIMs and no OS default calling SIM wait in `STATE_SELECT_PHONE_ACCOUNT`. Select **SIM 1** or **SIM 2** in the in-call picker (enable **Remember as default SIM**), or set **Calling SIM (Dual-SIM)** in **Config**.
 - **Call audio helper shows `Stopped` or fails to start:**
   - Tap **Start** to see the exact reason dialog. Ensure **Wireless debugging** is turned ON in Developer options and the phone is connected to Wi-Fi.
   - If you reinstalled the app cleanly or revoked debugging keys, tap **Re-pair** in the dialog and pair once again with a 6-digit code.
@@ -204,13 +206,16 @@ app/src/main/kotlin/com/callmind/ai/
 ├── backend/
 │   ├── CallDatabase.kt              # Embedded SQLite schema (calls, events, transcripts, messages, knowledge_docs)
 │   ├── CallMindBackend.kt           # In-process backend orchestrator, ground-memory cache & SIM selection
-│   ├── EmbeddedHttpServer.kt        # Zero-dependency HTTP/1.1 + WebSocket server (up to 16 MB uploads)
+│   ├── EmbeddedHttpServer.kt        # Loopback-only HTTP/1.1 + WebSocket server (127.0.0.1:47822 media stream)
 │   ├── EmbeddedWebSocket.kt         # RFC 6455 frame encoder/decoder
 │   ├── KnowledgeExtractor.kt        # On-device .pdf/.docx/.txt/.md/.csv/.json text extractor & tokenizer
 │   ├── LocalBackendService.kt       # Foreground service keeping backend active
 │   ├── Models.kt                    # Data models & defaults (incl. KnowledgeDoc & recording fields)
 │   ├── PromptBuilder.kt             # Inbound & outbound AI system prompts with grounded knowledge block
-│   └── SettingsStore.kt             # Private SharedPreferences persistence
+│   └── SettingsStore.kt             # Keystore-backed SharedPreferences persistence
+├── security/
+│   ├── AppSecurity.kt               # Runtime integrity, cert-pin, debugger & hook checks
+│   └── KeystoreCrypto.kt            # Android Keystore AES-256-GCM encryption for stored secrets
 ├── shell/
 │   ├── BootReceiver.kt              # Restarts service & audio helper after boot/update
 │   ├── CallMindAdbManager.kt        # RSA keypair manager for local ADB
@@ -224,11 +229,12 @@ app/src/main/kotlin/com/callmind/ai/
 │   ├── CallMindInCallService.kt     # Default-dialer InCallService integration
 │   ├── CallRegistry.kt              # Active/pending call registry
 │   ├── CallStateMapper.kt           # Telecom state mapping
-│   └── PhoneContacts.kt             # On-device contacts & merged call history reader
+│   ├── PhoneContacts.kt             # On-device contacts & merged call history reader
+│   └── SpamClassifier.kt            # Local manual spam list (Mark Spam / Not Spam)
 └── ui/
     ├── CallAudioPlayer.kt           # Single-instance WAV playback controller
     ├── CallDetailActivity.kt        # Recording player, saved message, transcript & events
-    ├── ContactsActivity.kt          # All / Starred / Call History browser with AI & manual call
+    ├── ContactsActivity.kt          # All / Starred / Call History / Spam browser with AI, manual call & Mark Spam
     ├── GoCallSplashView.kt          # 4-second native 60/120 FPS GoCall logo launch animation
     ├── InCallActivity.kt            # Ringing/active call screen, SIM picker & live transcript
     ├── MainActivity.kt              # Call, Studio, Logs, and Config tabs
@@ -249,7 +255,7 @@ app/src/main/kotlin/com/callmind/ai/
 No client-side Android APK can be made mathematically impossible to inspect on a rooted device, so GoCall.AI uses layered defense-in-depth to sharply raise the cost of decompilation, tampering, repackaging, and data extraction:
 
 - **R8 Obfuscation & Shrinking (`release`):** Full minification, resource shrinking, `-repackageclasses 'g'`, `-overloadaggressively`, renamed source attributes, and stripped `Log.v/d/i` calls (`app/proguard-rules.pro`). Keeps `ShellServerMain`, Android components, and reflected crypto/PDF/ADB libraries intact.
-- **Android Keystore AES-256-GCM Encryption:** `gemini_api_key`, `rest_api_key`, and `internal_token` are encrypted at rest with a hardware-backed Keystore key (`KeystoreCrypto.kt`, automatic one-way migration from legacy plaintext preferences).
+- **Android Keystore AES-256-GCM Encryption:** `gemini_api_key` and `internal_token` are encrypted at rest with a hardware-backed Keystore key (`KeystoreCrypto.kt`, automatic one-way migration from legacy plaintext preferences).
 - **Runtime Integrity & Anti-Tamper (`AppSecurity.kt`):** Verifies package name, optional pinned signing certificate SHA-256 (`EXPECTED_CERT_SHA256`), `FLAG_DEBUGGABLE` tampering, attached debuggers, `/proc/self/status` `TracerPid`, and dynamic instrumentation markers (e.g., Frida/Xposed/Substrate via XOR-obfuscated checks) in release builds. Refuses to start the embedded backend if tampered.
 - **Network & Backup Hardening:** `network_security_config.xml` forces HTTPS/WSS globally and allows cleartext strictly on `127.0.0.1` / `localhost`. `allowBackup="false"`, `fullBackupContent="false"`, and `data_extraction_rules.xml` block cloud/USB extraction of SQLite DB, recordings, and keys.
 - **Externalized Release Signing:** Build a hardened, signature-pinned release APK without committing any keystore or secret:
@@ -284,7 +290,7 @@ gradle testDebugUnitTest assembleDebug
 ```
 
 - Output APK: `app/build/outputs/apk/debug/app-debug.apk`
-- Unit tests (`app/src/test/kotlin/com/callmind/ai/CallMindCoreTest.kt`, **18 tests passing**): covers PCM resampling, Gemini Live setup payloads, prompt construction (including knowledge base grounding & multilingual adaptation), RFC 6455 WebSocket handshake/framing, call state mapping, two-way WAV recording & mix clamping, `.txt`/`.md`/`.csv`/`.json`/`.docx`/`.pdf` document extraction, RMS level metering, contacts/call-history merging & filtering, and anti-tamper/integrity security checks.
+- Unit tests (`app/src/test/kotlin/com/callmind/ai/CallMindCoreTest.kt`, **19 tests passing**): covers PCM resampling, Gemini Live setup payloads, prompt construction (including knowledge base grounding & multilingual adaptation), RFC 6455 WebSocket handshake/framing, call state mapping, two-way WAV recording & mix clamping, `.txt`/`.md`/`.csv`/`.json`/`.docx`/`.pdf` document extraction, RMS level metering, contacts/call-history merging & filtering, anti-tamper/integrity security checks, and manual spam list filtering.
 
 ---
 
