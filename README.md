@@ -79,6 +79,21 @@ Everything runs inside one Android app process (`com.callmind.ai`) alongside its
 - Local ADB discovery uses `connectTls()` with a direct `NsdManager` TLS fallback (`_adb-tls-connect._tcp`) so it works reliably across Android 14+ OEM builds.
 - For **manual calls**, background audio processing is skipped so the phone works as a normal dialer.
 
+### Call Latency & Real-Time Pipeline
+
+GoCall.AI is architected to eliminate extra server hops and lookup stalls on every turn:
+
+| Stage | Behavior / Value | Source |
+|---|---|---|
+| **Loopback call-audio framing** | `20 ms` frames (`16 kHz` mono s16le PCM, `320` samples / `640` bytes) over `ws://127.0.0.1:47822` | `MediaStream.kt` |
+| **Knowledge base grounding** | **`0 ms` per-turn lookup** — documents are pre-extracted, tokenized, kept in memory, and injected once into `setup.systemInstruction` (no vector DB or RAG query during calls) | `CallMindBackend.kt`, `KnowledgeExtractor.kt` |
+| **AI transport** | Direct on-device WebSocket (`WSS`) to Gemini Live `BidiGenerateContent` with no intermediate cloud backend or tunnel | `GeminiLiveCallAgent.kt` |
+| **Audio resampling** | Streaming linear `24 kHz → 16 kHz` PCM resampler producing `20 ms` output frames continuously | `PcmResampler.kt` |
+| **Barge-in interruption** | Immediate playback queue flush (`{"type":"clear"}` + `clearPlayback()`) on Gemini `interrupted` event | `GeminiLiveCallAgent.kt`, `LocalMicAudioIo.kt` |
+| **Greeting trigger delay** | `50 ms` (incoming / Voice Studio) · `300 ms` (outbound) after both `setupComplete` and audio path are live | `GeminiLiveCallAgent.kt` |
+
+> **What affects real-world response time:** End-to-end spoken turnaround is not fixed inside the app—it depends mainly on your mobile data / Wi-Fi round-trip to Gemini Live, the selected model's voice activity detection (VAD) & generation speed, and your phone's carrier audio HAL buffering. No synthetic benchmark numbers are claimed here; use the **`Studio`** tab to feel actual live latency on your network before placing a SIM call.
+
 ---
 
 ## Screens & Controls
