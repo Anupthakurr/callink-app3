@@ -7,8 +7,6 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.role.RoleManager
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -224,11 +222,6 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private lateinit var launchOverlay: View
     private lateinit var launchLogoAnimView: GoCallSplashView
     private var launchFinished = false
-    private lateinit var restEndpointText: TextView
-    private lateinit var restEnabledSwitch: Switch
-    private lateinit var restLanSwitch: Switch
-    private lateinit var restPortInput: EditText
-    private lateinit var restApiKeyText: TextView
 
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private var uploadingKnowledge = false
@@ -284,7 +277,6 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         renderSetup()
         renderAutoAnswerSummary()
         renderHistory()
-        renderRestMeta()
         renderRecordingSummary()
         renderKnowledgeBase()
         renderStudio()
@@ -321,7 +313,6 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         renderHeader()
         renderSetup()
         renderAutoAnswerSummary()
-        renderRestMeta()
         renderRecordingSummary()
         renderKnowledgeBase()
         renderStudio()
@@ -472,11 +463,6 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         knowledgeLoadingWave = findViewById<VoicePulseView>(R.id.knowledgeLoadingWave).apply { compact = true }
         knowledgeEmptyText = findViewById(R.id.knowledgeEmptyText)
         knowledgeDocsContainer = findViewById(R.id.knowledgeDocsContainer)
-        restEndpointText = findViewById(R.id.restEndpointText)
-        restEnabledSwitch = findViewById(R.id.restEnabledSwitch)
-        restLanSwitch = findViewById(R.id.restLanSwitch)
-        restPortInput = findViewById(R.id.restPortInput)
-        restApiKeyText = findViewById(R.id.restApiKeyText)
 
         callRecordingSwitch.setOnCheckedChangeListener { _, checked ->
             if (bindingSwitches) return@setOnCheckedChangeListener
@@ -489,21 +475,10 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             setHistoryFilter(HistoryFilter.RECORDINGS)
         }
         uploadKnowledgeButton.setOnClickListener { openKnowledgeFilePicker() }
-        findViewById<Button>(R.id.openKnowledgeWebButton).setOnClickListener { openKnowledgeWebUi() }
 
         settingsAutoAnswerSwitch.setOnCheckedChangeListener { _, checked ->
             if (bindingSwitches) return@setOnCheckedChangeListener
             syncSwitchStates(checked)
-        }
-        findViewById<Button>(R.id.copyApiKeyButton).setOnClickListener {
-            val key = CallMindBackend.settings().restApiKey
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("GoCall.AI API Key", key))
-            toast("API key copied")
-        }
-        findViewById<Button>(R.id.rotateApiKeyButton).setOnClickListener {
-            val next = CallMindBackend.regenerateApiKey()
-            restApiKeyText.text = next
-            toast("API key rotated")
         }
         findViewById<Button>(R.id.restartAudioButton).setOnClickListener { restartAudio() }
         findViewById<Button>(R.id.saveSettingsButton).setOnClickListener { saveSettingsFromUi() }
@@ -612,7 +587,6 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         if (tab == Tab.HISTORY) renderHistory()
         if (tab == Tab.SETTINGS) {
             populateSettingsFields()
-            renderRestMeta()
             renderRecordingSummary()
             renderKnowledgeBase()
         }
@@ -1058,10 +1032,6 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         ownerNameInput.setText(s.ownerName)
         ownerAboutInput.setText(s.ownerAbout)
         outboundIntroInput.setText(s.outboundIntro)
-        restEnabledSwitch.isChecked = s.restApiEnabled
-        restLanSwitch.isChecked = s.restAllowLan
-        restPortInput.setText(s.restPort.toString())
-        restApiKeyText.text = s.restApiKey
         syncSwitchStates(s.autoAnswer)
         bindingSwitches = true
         callRecordingSwitch.isChecked = s.callRecordingEnabled
@@ -1098,16 +1068,12 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             ownerName = ownerNameInput.text.toString().trim().ifBlank { "Me" },
             ownerAbout = ownerAboutInput.text.toString().trim(),
             outboundIntro = outboundIntroInput.text.toString().trim(),
-            restApiEnabled = restEnabledSwitch.isChecked,
-            restAllowLan = restLanSwitch.isChecked,
-            restPort = restPortInput.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: AppSettings.DEFAULT_REST_PORT,
             preferredPhoneAccountId = selectedSimId,
             callRecordingEnabled = callRecordingSwitch.isChecked,
         )
         CallMindBackend.saveSettings(updated)
         LocalBackendService.start(this)
         syncSwitchStates(updated.autoAnswer)
-        renderRestMeta()
         renderSetup()
         renderHeader()
         toast("Settings saved")
@@ -1120,12 +1086,10 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         val hasLiveCall = CallRegistry.snapshot().isNotEmpty() || CallMindBackend.activeTestCallId() != null
         activeCallPill.visibility = if (hasLiveCall) View.VISIBLE else View.GONE
 
-        val rest = CallMindBackend.restServerEndpoint()?.removePrefix("http://")
-        val statusParts = buildList {
-            add("Embedded backend live")
-            if (rest != null) add(rest)
-            add(if (cfg.geminiConfigured) "AI ready" else "Set API key")
-        }
+        val statusParts = listOf(
+            "Embedded backend live",
+            if (cfg.geminiConfigured) "AI ready" else "Set API key",
+        )
         backendStatusText.text = statusParts.joinToString(" · ")
         backendDot.backgroundTintList = ColorStateList.valueOf(
             getColor(if (cfg.geminiConfigured) R.color.live else R.color.ring),
@@ -1145,15 +1109,6 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             !s.geminiConfigured -> "Add Gemini API key in Settings to enable."
             s.autoAnswer -> "ON · Answering after ${s.autoAnswerDelaySec}s using voice ${s.voice}$kbNote."
             else -> "OFF · You can still tap \"Answer with AI\" on any call$kbNote."
-        }
-    }
-
-    private fun renderRestMeta() {
-        val endpoint = CallMindBackend.restServerEndpoint()
-        restEndpointText.text = if (endpoint != null) {
-            "Listening at $endpoint (Web UI at /, plus /v1/calls, /v1/messages, /v1/recordings, /v1/knowledge)"
-        } else {
-            "REST API server is stopped."
         }
     }
 
@@ -1382,29 +1337,6 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             }
         }
         return out.toByteArray()
-    }
-
-    private fun openKnowledgeWebUi() {
-        val endpoint = CallMindBackend.restServerEndpoint()
-        if (endpoint == null) {
-            toast("Enable the Embedded REST API Server below and tap Save Settings first.")
-            return
-        }
-        val url = "$endpoint/"
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("GoCall.AI Web UI", url))
-        AlertDialog.Builder(this, R.style.Cm_Dialog)
-            .setTitle("Knowledge Base Web UI")
-            .setMessage(
-                "URL copied to clipboard:\n$url\n\n" +
-                    "Use your API key from the section below to drag & drop .pdf, .docx, .txt, .md, .csv, or .json files.\n\n" +
-                    "(Enable \"Allow LAN access\" in Settings if uploading from a laptop on the same Wi-Fi.)",
-            )
-            .setPositiveButton("Open in browser") { _, _ ->
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                    .onFailure { toast("Could not open browser") }
-            }
-            .setNegativeButton("Close", null)
-            .show()
     }
 
     private fun renderSetup() {

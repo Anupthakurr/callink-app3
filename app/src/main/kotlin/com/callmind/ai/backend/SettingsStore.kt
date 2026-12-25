@@ -13,15 +13,6 @@ class SettingsStore(context: Context) {
 
     @Synchronized
     fun load(): AppSettings {
-        val rawRest = prefs.getString(KEY_REST_API_KEY, "").orEmpty()
-        var restKey = KeystoreCrypto.decrypt(rawRest)
-        if (restKey.isBlank()) {
-            restKey = "cm_" + randomToken(24)
-            prefs.edit().putString(KEY_REST_API_KEY, KeystoreCrypto.encrypt(restKey)).apply()
-        } else if (!KeystoreCrypto.isEncrypted(rawRest)) {
-            prefs.edit().putString(KEY_REST_API_KEY, KeystoreCrypto.encrypt(restKey)).apply()
-        }
-
         val rawInternal = prefs.getString(KEY_INTERNAL_TOKEN, "").orEmpty()
         var internalToken = KeystoreCrypto.decrypt(rawInternal)
         if (internalToken.isBlank()) {
@@ -51,12 +42,8 @@ class SettingsStore(context: Context) {
             autoAnswerDelaySec = prefs.getInt(KEY_AUTO_ANSWER_DELAY, 1).coerceIn(0, 15),
             outboundIntro = prefs.getString(KEY_OUTBOUND_INTRO, "").orEmpty(),
             maxCallMinutes = prefs.getInt(KEY_MAX_CALL_MIN, 5).coerceIn(1, 30),
-            restApiEnabled = prefs.getBoolean(KEY_REST_ENABLED, true),
-            restAllowLan = prefs.getBoolean(KEY_REST_ALLOW_LAN, false),
-            restPort = prefs.getInt(KEY_REST_PORT, AppSettings.DEFAULT_REST_PORT).coerceIn(1024, 65535),
             preferredPhoneAccountId = prefs.getString(KEY_PREFERRED_PHONE_ACCOUNT, "").orEmpty(),
             callRecordingEnabled = prefs.getBoolean(KEY_CALL_RECORDING_ENABLED, false),
-            restApiKey = restKey,
             internalToken = internalToken,
         )
     }
@@ -74,9 +61,6 @@ class SettingsStore(context: Context) {
             .putInt(KEY_AUTO_ANSWER_DELAY, settings.autoAnswerDelaySec.coerceIn(0, 15))
             .putString(KEY_OUTBOUND_INTRO, settings.outboundIntro.trim())
             .putInt(KEY_MAX_CALL_MIN, settings.maxCallMinutes.coerceIn(1, 30))
-            .putBoolean(KEY_REST_ENABLED, settings.restApiEnabled)
-            .putBoolean(KEY_REST_ALLOW_LAN, settings.restAllowLan)
-            .putInt(KEY_REST_PORT, settings.restPort.coerceIn(1024, 65535))
             .putString(KEY_PREFERRED_PHONE_ACCOUNT, settings.preferredPhoneAccountId.trim())
             .putBoolean(KEY_CALL_RECORDING_ENABLED, settings.callRecordingEnabled)
             .commit()
@@ -102,13 +86,6 @@ class SettingsStore(context: Context) {
         prefs.edit().putBoolean(KEY_AUTO_ANSWER, enabled).commit()
     }
 
-    @Synchronized
-    fun regenerateRestApiKey(): String {
-        val next = "cm_" + randomToken(24)
-        prefs.edit().putString(KEY_REST_API_KEY, KeystoreCrypto.encrypt(next)).commit()
-        return next
-    }
-
     private fun randomToken(bytes: Int): String =
         ByteArray(bytes).also(SecureRandom()::nextBytes)
             .let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
@@ -124,12 +101,8 @@ class SettingsStore(context: Context) {
         const val KEY_AUTO_ANSWER_DELAY = "auto_answer_delay_sec"
         const val KEY_OUTBOUND_INTRO = "outbound_intro"
         const val KEY_MAX_CALL_MIN = "max_call_minutes"
-        const val KEY_REST_ENABLED = "rest_enabled"
-        const val KEY_REST_ALLOW_LAN = "rest_allow_lan"
-        const val KEY_REST_PORT = "rest_port"
         const val KEY_PREFERRED_PHONE_ACCOUNT = "preferred_phone_account_id"
         const val KEY_CALL_RECORDING_ENABLED = "call_recording_enabled"
-        const val KEY_REST_API_KEY = "rest_api_key"
         const val KEY_INTERNAL_TOKEN = "internal_token"
     }
 }

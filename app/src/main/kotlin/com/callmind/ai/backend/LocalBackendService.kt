@@ -47,10 +47,7 @@ class LocalBackendService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         val s = CallMindBackend.settings()
-        val text = buildString {
-            append(if (s.autoAnswer && s.geminiConfigured) "AI auto-answer ON" else "Embedded backend running")
-            CallMindBackend.restServerEndpoint()?.let { append(" · ").append(it.removePrefix("http://")) }
-        }
+        val text = if (s.autoAnswer && s.geminiConfigured) "AI auto-answer ON" else "Embedded backend running"
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_phone_call)
             .setContentTitle(getString(R.string.app_name))

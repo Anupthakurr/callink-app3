@@ -6,7 +6,7 @@
 
 **An Android dialer and AI voice calling app with the entire backend embedded inside the APK.**
 
-GoCall.AI turns an Android phone's SIM card into an autonomous AI calling assistant—placing goal-driven outbound calls, answering incoming calls with AI, handling dual-SIM selection, transcribing conversations live, saving structured messages/summaries to on-device SQLite, and exposing an optional local REST API & web console right from the phone. No external server, no PC, no tunnel, and no root required.
+GoCall.AI turns an Android phone's SIM card into an autonomous AI calling assistant—placing goal-driven outbound calls, answering incoming calls with AI, handling dual-SIM selection, transcribing conversations live, and saving structured messages, recordings, and grounded business knowledge directly to on-device SQLite. No external server, no open HTTP ports, no PC, no tunnel, and no root required.
 
 > **Verified on real hardware:** End-to-end tested on a **Redmi Note 12 5G (`22111317I`, Android 14 / dual Jio SIMs)** — embedded backend, shell-UID call audio (`uid=2000`), Dual-SIM dialing, and live Gemini Live calling confirmed working.
 
@@ -38,17 +38,17 @@ GoCall.AI turns an Android phone's SIM card into an autonomous AI calling assist
   - Runs an HTTP/1.1 server directly inside the app (default port `8787`, loopback `127.0.0.1` by default, optional LAN `0.0.0.0` toggle) protected by an auto-generated `cm_...` API key.
   - Includes a built-in responsive web dashboard at `GET /` for placing AI calls and inspecting calls/messages from a browser when LAN access is enabled.
 - **Multilingual Auto-Detection & Code-Switching**
-  - **16 starting language options** in **Config → Language & Code-Switching** and the embedded **Web UI (`GET /`)**: *Auto-Detect (Dynamically Matches Caller's Language)*, Hindi (हिंदी), English (US / International), Maithili (मैथिली), Spanish (Español), French (Français), German (Deutsch), Japanese (日本語), Mandarin Chinese (中文), Arabic (العربية), Portuguese (Português), Russian (Русский), Italian (Italiano), Korean (한국어), Bengali (বাংলা), and Marathi (मराठी).
+  - **16 starting language options** in **Config → Language & Code-Switching**: *Auto-Detect (Dynamically Matches Caller's Language)*, Hindi (हिंदी), English (US / International), Maithili (मैथिली), Spanish (Español), French (Français), German (Deutsch), Japanese (日本語), Mandarin Chinese (中文), Arabic (العربية), Portuguese (Português), Russian (Русский), Italian (Italiano), Korean (한국어), Bengali (বাংলা), and Marathi (मराठी).
   - Real-time dynamic detection and code-switching (including Hinglish and mixed regional dialects) while greeting and conversing in your chosen default language.
 - **Zero-Latency Business Knowledge Base Grounding**
-  - Upload business documents (`.pdf`, `.docx`, `.txt`, `.md`, `.csv`, `.json`) directly in **Config → Business Knowledge Base** or via drag-and-drop in the embedded **Web UI (`GET /`)**.
+  - Upload business documents (`.pdf`, `.docx`, `.txt`, `.md`, `.csv`, `.json`) directly in **Config → Business Knowledge Base**.
   - On-device extraction & tokenization (`pdfbox-android` for PDFs, streaming XML/ZIP for `.docx`, structured parsing for `.csv`/`.json`) stores documents in SQLite and keeps the combined context pre-built in memory (`0 ms` DB/vector-search lookup latency).
   - Automatically injects grounded business memory straight into Gemini Live's `systemInstruction` for incoming calls, outbound calls, and Mic Test AI sessions so answers on pricing, policies, menus, and support stay accurate and grounded.
-  - Manage per-document ON/OFF toggles, token budget meter (`60,000` token cap), extracted text preview, and deletion via either the app UI or `/v1/knowledge`.
+  - Manage per-document ON/OFF toggles, token budget meter (`60,000` token cap), extracted text preview, and deletion directly inside **Config**.
 - **Call Recording & Built-in Player**
   - **ON/OFF toggle in Config (`Call Recording`):** Enable or disable two-way recording (`caller + AI`) for outgoing AI calls, incoming AI calls, and Mic Test AI sessions. Off by default.
   - Saves sample-accurate mixed 16 kHz mono WAV files locally under `filesDir/recordings/` (with barge-in alignment and saturating Int16 clamping).
-  - **Playback section (`Logs → Recordings` & Call Details):** Inline play/pause, seek bar, live timer, file size, transcript link, and delete recording control (also exposed via `GET /v1/recordings`).
+  - **Playback section (`Logs → Recordings` & Call Details):** Inline play/pause, seek bar, live timer, file size, transcript link, and delete recording control.
 - **Adaptive Light & Dark Theme**
   - Royal Indigo, Electric Cyan, and Midnight Studio visual system with hero engine-status card, progress-bar setup checklist, 4-tab floating pill nav dock (`Call` · `Studio` · `Logs` · `Config`), and dark ambient In-Call & Voice Studio screens with pulsing AI orbs.
 
@@ -67,9 +67,8 @@ Everything runs inside one Android app process (`com.callmind.ai`) alongside its
           │                   ├──▶ GeminiLiveCallAgent ◀──WSS──▶ Gemini Live API
           │                   │         (24 kHz → 16 kHz PCM, barge-in, tools)
           │                   │
-          │                   └──▶ EmbeddedHttpServer
-          │                             ├── ws://127.0.0.1:47822/v1/device-media
-          │                             └── http://127.0.0.1:8787 (/health, /v1/*, /)
+          │                   └──▶ EmbeddedHttpServer (loopback only)
+          │                             └── ws://127.0.0.1:47822/v1/device-media
           │                                       ▲
           └── Call audio (VOICE_DOWNLINK / TELEPHONY TX)
                     └──▶ CallAudioEngine (shell UID 2000 via Wireless debugging)
@@ -149,8 +148,8 @@ GoCall.AI is architected to eliminate extra server hops and lookup stalls on eve
    - **Receptionist & SIM:** Auto-answer toggle, answer delay (`0–15s`), your name, notes AI may share, optional outbound opening line, and **Calling SIM (Dual-SIM)** selector.
    - **Language & Code-Switching:** 16 starting language options (default `Auto-Detect`) with real-time dynamic code-switching (including Hinglish).
    - **Call Recording:** Two-way WAV recording ON/OFF toggle, live count & disk usage, and **Open recordings** shortcut.
-   - **Business Knowledge Base:** Upload `.pdf`, `.docx`, `.txt`, `.md`, `.csv`, or `.json` files straight into zero-latency in-memory ground context (`60,000`-token budget bar, per-doc enable/pause switch, preview, delete, and **Web UI** shortcut).
-   - **Embedded REST API Server:** Enable/disable server, allow LAN access (`0.0.0.0`), port, API key copy/rotate, and restart call-audio helper.
+   - **Business Knowledge Base:** Upload `.pdf`, `.docx`, `.txt`, `.md`, `.csv`, or `.json` files straight into zero-latency in-memory ground context (`60,000`-token budget bar, per-doc enable/pause switch, preview, and delete).
+   - **Call-Audio Helper Recovery:** One-tap **Restart call-audio helper** button right above **Save Settings**. No external HTTP/REST server or port `8787` is opened on the phone.
 
 ---
 
@@ -172,53 +171,6 @@ GoCall.AI is architected to eliminate extra server hops and lookup stalls on eve
    - To install via `adb install`, enable **Developer options → Install via USB** (keep the phone unlocked to accept the confirmation popup), or copy the APK and install it from File Manager.
    - Enable **Developer options → USB debugging (Security settings)** or grant `WRITE_SECURE_SETTINGS` once via ADB (`adb shell pm grant com.callmind.ai android.permission.WRITE_SECURE_SETTINGS`) so the app can re-enable Wireless debugging automatically when needed.
    - In App Info → **Battery saver**, select **No restrictions** (and enable **Autostart** if needed) so background calls aren't throttled.
-
----
-
-## Embedded REST API Reference
-
-When enabled in **Settings → Embedded REST API backend** (default port `8787`):
-- Authenticate `/v1/*` requests using `X-API-Key: <key>`, `Authorization: Bearer <key>`, or `?apiKey=<key>`.
-- Copy your `cm_...` key from **Settings**.
-
-| Method & Path | Description |
-|---|---|
-| `GET /health` | Public health check (`{"ok":true,"service":"gocall-embedded","version":"1.0.0"}`) |
-| `GET /` | Built-in browser console UI |
-| `GET /v1/status` | Backend, Gemini config, `audioStatus` (`ready` / `stopped` / `setup_required`), and active call IDs |
-| `GET /v1/calls` | List recorded calls (`?limit=50`) |
-| `POST /v1/calls` | Place a call: `{"to":"+919876543210","ai":true,"prompt":"...","voice":"Kore","phoneAccountId":"..."}` (`sim` alias also accepted) |
-| `GET /v1/calls/:callId` | Call details, transcript, and saved message |
-| `GET /v1/calls/:callId/transcript` | Transcript lines for a call |
-| `GET /v1/calls/:callId/events` | Call lifecycle & AI events |
-| `POST /v1/calls/:callId/answer` | Answer ringing call (optional `{"ai":true}`) |
-| `POST /v1/calls/:callId/reject` | Decline ringing call |
-| `POST /v1/calls/:callId/hangup` | End active call |
-| `POST /v1/calls/:callId/hold` / `unhold` | Hold or resume call |
-| `POST /v1/calls/:callId/dtmf` | Send DTMF tones: `{"digits":"12#"}` |
-| `POST /v1/calls/:callId/agent` | Hand active/ringing call to AI (optional `{"prompt":"..."}`) |
-| `DELETE /v1/calls/:callId/agent` | Stop AI and return call audio to handset |
-| `GET /v1/messages` | List AI-taken messages and outbound summaries (`?limit=50`) |
-| `GET /v1/recordings` | List recorded AI calls with `durationMs` and `sizeBytes` |
-| `GET /v1/knowledge` | List grounded business documents + token budget summary |
-| `POST /v1/knowledge` | Upload `.pdf`, `.docx`, `.txt`, `.md`, `.csv`, or `.json` via `{"name":"...","contentBase64":"..."}` (or `{"name":"...","text":"..."}`) |
-| `GET /v1/knowledge/:id` | Fetch document metadata and full extracted text |
-| `PUT /v1/knowledge/:id` | Enable or pause a document in ground memory (`{"enabled":true}`) |
-| `DELETE /v1/knowledge/:id` | Remove a document from SQLite and ground memory |
-| `GET /v1/settings` / `PUT /v1/settings` | Inspect or update AI, assistant, `defaultLanguage`, `preferredPhoneAccountId`, and `callRecordingEnabled` settings |
-
-### Example `curl`
-
-```bash
-# Check embedded backend status
-curl -H "X-API-Key: cm_your_key" http://<PHONE_IP>:8787/v1/status
-
-# Place an AI call from your laptop or script on the same Wi-Fi
-curl -X POST http://<PHONE_IP>:8787/v1/calls \
-  -H "X-API-Key: cm_your_key" \
-  -H "Content-Type: application/json" \
-  -d '{"to":"+919876543210","ai":true,"prompt":"Confirm my appointment for 4 PM today."}'
-```
 
 ---
 

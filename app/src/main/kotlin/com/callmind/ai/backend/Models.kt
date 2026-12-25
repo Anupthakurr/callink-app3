@@ -128,12 +128,8 @@ data class AppSettings(
     val autoAnswerDelaySec: Int = 1,
     val outboundIntro: String = "",
     val maxCallMinutes: Int = 5,
-    val restApiEnabled: Boolean = true,
-    val restAllowLan: Boolean = false,
-    val restPort: Int = DEFAULT_REST_PORT,
     val preferredPhoneAccountId: String = "",
     val callRecordingEnabled: Boolean = false,
-    val restApiKey: String = "",
     val internalToken: String = "",
 ) {
     val geminiConfigured: Boolean get() = geminiApiKey.isNotBlank()
@@ -151,9 +147,6 @@ data class AppSettings(
         .put("autoAnswerDelaySec", autoAnswerDelaySec)
         .put("outboundIntro", outboundIntro)
         .put("maxCallMinutes", maxCallMinutes)
-        .put("restApiEnabled", restApiEnabled)
-        .put("restAllowLan", restAllowLan)
-        .put("restPort", restPort)
         .put("preferredPhoneAccountId", preferredPhoneAccountId.ifBlank { JSONObject.NULL })
         .put("callRecordingEnabled", callRecordingEnabled)
 
@@ -161,7 +154,6 @@ data class AppSettings(
         const val DEFAULT_MODEL = "gemini-3.8-live"
         const val DEFAULT_VOICE = "Kore"
         const val DEFAULT_LANGUAGE = "auto"
-        const val DEFAULT_REST_PORT = 8787
         val PRESET_VOICES = listOf("Kore", "Puck", "Charon", "Fenrir", "Aoede")
         val PRESET_MODELS = listOf("gemini-3.8-live", "gemini-live-1", "gemini-2.5-flash-native-audio-preview-09-2025")
         val PRESET_LANGUAGES = listOf(

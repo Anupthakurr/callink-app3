@@ -1625,34 +1625,15 @@
                         android:text="Upload .pdf, .docx, .txt, .md, .csv, or .json files. Text is extracted, tokenized, and injected directly into Gemini Live's system context for pricing, policies, menus, and support answers with zero vector DB lookup latency."
                         android:textSize="12sp" />
 
-                    <LinearLayout
+                    <Button
+                        android:id="@+id/uploadKnowledgeButton"
+                        style="@style/Cm.Button.Ai"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        android:layout_height="42dp"
                         android:layout_marginTop="12dp"
-                        android:orientation="horizontal">
-
-                        <Button
-                            android:id="@+id/uploadKnowledgeButton"
-                            style="@style/Cm.Button.Ai"
-                            android:layout_width="0dp"
-                            android:layout_height="42dp"
-                            android:layout_weight="1"
-                            android:minHeight="42dp"
-                            android:text="Upload Document"
-                            android:textSize="13sp" />
-
-                        <Button
-                            android:id="@+id/openKnowledgeWebButton"
-                            style="@style/Cm.Button"
-                            android:layout_width="wrap_content"
-                            android:layout_height="42dp"
-                            android:layout_marginStart="8dp"
-                            android:minHeight="42dp"
-                            android:paddingStart="14dp"
-                            android:paddingEnd="14dp"
-                            android:text="Web UI"
-                            android:textSize="13sp" />
-                    </LinearLayout>
+                        android:minHeight="42dp"
+                        android:text="Upload Document"
+                        android:textSize="13sp" />
 
                     <LinearLayout
                         android:id="@+id/knowledgeLoadingRow"
@@ -1701,145 +1682,22 @@
                         android:orientation="vertical" />
                 </LinearLayout>
 
-                <!-- Embedded Local Backend API -->
-                <LinearLayout
-                    style="@style/Cm.Panel"
+                <Button
+                    android:id="@+id/restartAudioButton"
+                    style="@style/Cm.Button"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="44dp"
                     android:layout_marginTop="14dp"
-                    android:elevation="2dp">
-
-                    <TextView
-                        style="@style/Cm.Heading"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Embedded REST API Server" />
-
-                    <TextView
-                        android:id="@+id/restEndpointText"
-                        style="@style/Cm.Muted"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            style="@style/Cm.Body"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Enable on-phone REST server" />
-
-                        <Switch
-                            android:id="@+id/restEnabledSwitch"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            style="@style/Cm.Body"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Allow LAN access (0.0.0.0)" />
-
-                        <Switch
-                            android:id="@+id/restLanSwitch"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content" />
-                    </LinearLayout>
-
-                    <TextView
-                        style="@style/Cm.Label"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="PORT" />
-
-                    <EditText
-                        android:id="@+id/restPortInput"
-                        style="@style/Cm.Field"
-                        android:layout_width="120dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:importantForAutofill="no"
-                        android:inputType="number" />
-
-                    <TextView
-                        style="@style/Cm.Label"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="API KEY (X-API-KEY)" />
-
-                    <TextView
-                        android:id="@+id/restApiKeyText"
-                        style="@style/Cm.Field"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:fontFamily="monospace"
-                        android:textIsSelectable="true"
-                        android:textSize="12sp" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:orientation="horizontal">
-
-                        <Button
-                            android:id="@+id/copyApiKeyButton"
-                            style="@style/Cm.Button"
-                            android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_weight="1"
-                            android:minHeight="40dp"
-                            android:text="Copy key"
-                            android:textSize="13sp" />
-
-                        <Button
-                            android:id="@+id/rotateApiKeyButton"
-                            style="@style/Cm.Button"
-                            android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_marginStart="8dp"
-                            android:layout_weight="1"
-                            android:minHeight="40dp"
-                            android:text="Rotate key"
-                            android:textSize="13sp" />
-                    </LinearLayout>
-
-                    <Button
-                        android:id="@+id/restartAudioButton"
-                        style="@style/Cm.Button"
-                        android:layout_width="match_parent"
-                        android:layout_height="42dp"
-                        android:layout_marginTop="10dp"
-                        android:minHeight="42dp"
-                        android:text="Restart call-audio helper"
-                        android:textSize="13sp" />
-                </LinearLayout>
+                    android:minHeight="44dp"
+                    android:text="Restart call-audio helper"
+                    android:textSize="13sp" />
 
                 <Button
                     android:id="@+id/saveSettingsButton"
                     style="@style/Cm.Button.Ai"
                     android:layout_width="match_parent"
                     android:layout_height="52dp"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="12dp"
                     android:text="Save Settings"
                     android:textSize="15sp" />
             </LinearLayout>
