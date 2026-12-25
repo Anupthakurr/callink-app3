@@ -468,4 +468,30 @@ class CallMindCoreTest {
         assertEquals("Loan Offer", list.single().name)
         assertEquals(1, SpamClassifier.filterSpam(list, "14088").size)
     }
+
+    @Test
+    fun callNotificationUsesIncomingStyleOnlyForIncomingRingingCalls() {
+        assertTrue(
+            com.callmind.ai.telecom.CallNotificationManager.shouldUseIncomingStyle(
+                android.telecom.Call.STATE_RINGING,
+                android.telecom.Call.Details.DIRECTION_INCOMING,
+            ),
+        )
+        assertTrue(
+            !com.callmind.ai.telecom.CallNotificationManager.shouldUseIncomingStyle(
+                android.telecom.Call.STATE_DIALING,
+                android.telecom.Call.Details.DIRECTION_OUTGOING,
+            ),
+        )
+        assertTrue(
+            !com.callmind.ai.telecom.CallNotificationManager.shouldUseIncomingStyle(
+                android.telecom.Call.STATE_ACTIVE,
+                android.telecom.Call.Details.DIRECTION_INCOMING,
+            ),
+        )
+        val id1 = com.callmind.ai.telecom.CallNotificationManager.notificationId("call_a")
+        val id2 = com.callmind.ai.telecom.CallNotificationManager.notificationId("call_a")
+        assertEquals(id1, id2)
+        assertTrue(id1 >= 7200)
+    }
 }

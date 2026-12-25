@@ -4,6 +4,7 @@ import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.os.Handler
@@ -21,6 +22,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.callmind.ai.R
 import com.callmind.ai.backend.CallMindBackend
+import com.callmind.ai.telecom.CallNotificationManager
 import com.callmind.ai.telecom.CallRegistry
 
 class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateListener {
@@ -58,6 +60,8 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
         CallMindBackend.initialize(this)
         setContentView(R.layout.activity_in_call)
         findViewById<View>(R.id.root).setOnApplyWindowInsetsListener { view, insets ->
@@ -134,6 +138,30 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
         buildKeypad()
         if (intent.getBooleanExtra(EXTRA_TEST_MODE, false)) {
             testStartedAtMs = System.currentTimeMillis()
+        }
+        handleNotificationAction(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationAction(intent)
+    }
+
+    private fun handleNotificationAction(src: Intent?) {
+        val action = src?.getStringExtra(CallNotificationManager.EXTRA_NOTIFICATION_ACTION) ?: return
+        val callId = src.getStringExtra(CallNotificationManager.EXTRA_CALL_ID)
+            ?: CallRegistry.snapshot().firstOrNull()?.callId
+            ?: return
+        // Consume once so config changes / recreations don't re-trigger.
+        src.removeExtra(CallNotificationManager.EXTRA_NOTIFICATION_ACTION)
+        when (action) {
+            CallNotificationManager.ACTION_ANSWER_MANUAL -> CallMindBackend.answerManual(callId)
+            CallNotificationManager.ACTION_ANSWER_AI -> {
+                CallMindBackend.answerWithAi(callId) { res ->
+                    if (!res.ok) toast(res.error ?: "Could not start AI")
+                }
+            }
         }
     }
 
