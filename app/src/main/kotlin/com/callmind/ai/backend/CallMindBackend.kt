@@ -59,6 +59,8 @@ object CallMindBackend {
     private val aiPrompts = ConcurrentHashMap<String, String>()
     private val aiVoices = ConcurrentHashMap<String, String>()
     private val autoAnswerScheduled = ConcurrentHashMap.newKeySet<String>()
+    private val audioProcessingRequested = ConcurrentHashMap.newKeySet<String>()
+    private val lastCallStates = ConcurrentHashMap<String, Int>()
     private val knowledgeLock = Any()
 
     @Volatile
@@ -624,6 +626,10 @@ object CallMindBackend {
 
     fun onCallStateChanged(callId: String, call: Call) {
         val state = CallRegistry.androidState(call)
+        val prevState = lastCallStates.put(callId, state)
+        if (prevState == state) {
+            return
+        }
         val stateName = CallRegistry.stateWireName(call)
         val now = Instant.now().toString()
         val isAnswered = state == Call.STATE_ACTIVE || state == Call.STATE_AUDIO_PROCESSING
@@ -697,6 +703,7 @@ object CallMindBackend {
     }
 
     private fun startAiForActiveCall(callId: String) {
+        if (!audioProcessingRequested.add(callId)) return
         val routed = controller.enterAudioProcessing(callId)
         if (!routed) {
             Log.w(TAG, "background audio processing refused for $callId; starting audio bridge directly")
@@ -820,6 +827,8 @@ object CallMindBackend {
 
     private fun cleanupCall(callId: String) {
         autoAnswerScheduled.remove(callId)
+        audioProcessingRequested.remove(callId)
+        lastCallStates.remove(callId)
         aiRequested.remove(callId)
         aiPrompts.remove(callId)
         aiVoices.remove(callId)

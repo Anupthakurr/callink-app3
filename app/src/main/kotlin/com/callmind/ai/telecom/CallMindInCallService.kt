@@ -13,20 +13,27 @@ import com.callmind.ai.ui.InCallActivity
  */
 class CallMindInCallService : InCallService() {
     private val callbacks = mutableMapOf<Call, Call.Callback>()
+    private val lastStateByCall = mutableMapOf<Call, Int>()
 
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
         CallMindBackend.initialize(applicationContext)
         val (entry, pending) = CallRegistry.register(call)
+        lastStateByCall[call] = CallRegistry.androidState(call)
         val callback = object : Call.Callback() {
             override fun onStateChanged(call: Call, state: Int) {
+                lastStateByCall[call] = state
                 CallMindBackend.onCallStateChanged(entry.callId, call)
                 CallNotificationManager.showOrUpdate(this@CallMindInCallService, entry.callId, call)
                 CallRegistry.notifyChanged()
             }
 
             override fun onDetailsChanged(call: Call, details: Call.Details) {
-                CallMindBackend.onCallStateChanged(entry.callId, call)
+                val state = CallRegistry.androidState(call)
+                val previous = lastStateByCall.put(call, state)
+                if (previous != state) {
+                    CallMindBackend.onCallStateChanged(entry.callId, call)
+                }
                 CallNotificationManager.showOrUpdate(this@CallMindInCallService, entry.callId, call)
                 CallRegistry.notifyChanged()
             }
@@ -43,13 +50,38 @@ class CallMindInCallService : InCallService() {
 
     override fun onCallRemoved(call: Call) {
         val callId = CallRegistry.callIdFor(call)
-        callbacks.remove(call)?.let(call::unregisterCallback)
+        lastStateByCall.remove(call)
+        callbacks.remove(call)?.let { runCatching { call.unregisterCallback(it) } }
         if (callId != null) {
             CallNotificationManager.cancel(this, callId)
             CallMindBackend.onCallRemoved(callId, call)
         }
         CallRegistry.remove(call)
         super.onCallRemoved(call)
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        clearAllTrackedCalls()
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        clearAllTrackedCalls()
+        super.onDestroy()
+    }
+
+    /**
+     * Prevents zombie calls from staying in CallRegistry if Telecom unbinds this service
+     * (e.g. during an OEM watchdog disconnect) without calling `onCallRemoved`.
+     */
+    private fun clearAllTrackedCalls() {
+        callbacks.forEach { (call, cb) -> runCatching { call.unregisterCallback(cb) } }
+        callbacks.clear()
+        lastStateByCall.clear()
+        CallRegistry.clearAll().forEach { entry ->
+            CallNotificationManager.cancel(this, entry.callId)
+            CallMindBackend.onCallRemoved(entry.callId, entry.call)
+        }
     }
 
     private fun showInCallUi(callId: String) {

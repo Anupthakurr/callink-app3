@@ -166,9 +166,7 @@ class CallCommandController(context: Context) {
         if (state == Call.STATE_AUDIO_PROCESSING) return true
         if (state != Call.STATE_ACTIVE) return false
         return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                HiddenApiBypass.addHiddenApiExemptions("Landroid/telecom/Call;")
-            }
+            ensureHiddenApiExemption()
             Call::class.java.getMethod("enterBackgroundAudioProcessing").invoke(call)
             true
         }.onFailure {
@@ -181,9 +179,7 @@ class CallCommandController(context: Context) {
         val call = CallRegistry.get(callId) ?: return false
         if (CallRegistry.androidState(call) != Call.STATE_AUDIO_PROCESSING) return false
         return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                HiddenApiBypass.addHiddenApiExemptions("Landroid/telecom/Call;")
-            }
+            ensureHiddenApiExemption()
             Call::class.java
                 .getMethod("exitBackgroundAudioProcessing", Boolean::class.javaPrimitiveType)
                 .invoke(call, false)
@@ -191,6 +187,14 @@ class CallCommandController(context: Context) {
         }.onFailure {
             Log.w(TAG, "exitBackgroundAudioProcessing failed for $callId", it)
         }.getOrDefault(false)
+    }
+
+    private fun ensureHiddenApiExemption() {
+        if (hiddenApiExempted) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            HiddenApiBypass.addHiddenApiExemptions("Landroid/telecom/Call;")
+        }
+        hiddenApiExempted = true
     }
 
     private fun withCall(callId: String, callback: (Result) -> Unit, action: (Call) -> Result) {
@@ -231,5 +235,8 @@ class CallCommandController(context: Context) {
         const val DTMF_GAP_MS = 70L
         const val EXTRA_AVAILABLE_ACCOUNTS = "selectPhoneAccountAccounts"
         const val EXTRA_SORT_ORDER = "android.telecom.extra.SORT_ORDER"
+
+        @Volatile
+        var hiddenApiExempted: Boolean = false
     }
 }

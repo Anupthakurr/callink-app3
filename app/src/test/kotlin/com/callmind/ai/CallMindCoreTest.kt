@@ -494,4 +494,36 @@ class CallMindCoreTest {
         assertEquals(id1, id2)
         assertTrue(id1 >= 7200)
     }
+
+    @Test
+    fun callRegistryPrefersNewestLiveCallOverZombieEntries() {
+        assertEquals(-1, com.callmind.ai.telecom.CallRegistry.selectPrimaryIndex(emptyList()))
+        assertEquals(
+            1,
+            com.callmind.ai.telecom.CallRegistry.selectPrimaryIndex(
+                listOf(
+                    android.telecom.Call.STATE_DISCONNECTED,
+                    android.telecom.Call.STATE_AUDIO_PROCESSING,
+                ),
+            ),
+        )
+        assertEquals(
+            1,
+            com.callmind.ai.telecom.CallRegistry.selectPrimaryIndex(
+                listOf(
+                    android.telecom.Call.STATE_RINGING,
+                    android.telecom.Call.STATE_AUDIO_PROCESSING,
+                ),
+            ),
+        )
+        assertEquals(
+            0,
+            com.callmind.ai.telecom.CallRegistry.selectPrimaryIndex(
+                listOf(
+                    android.telecom.Call.STATE_ACTIVE,
+                    android.telecom.Call.STATE_DISCONNECTED,
+                ),
+            ),
+        )
+    }
 }

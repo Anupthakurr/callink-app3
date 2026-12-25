@@ -50,6 +50,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
     private val handler = Handler(Looper.getMainLooper())
     private var testStartedAtMs = 0L
     private var simPickerCallId: String? = null
+    private var preferredCallId: String? = null
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -91,21 +92,23 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
         keypad = findViewById(R.id.keypad)
 
         findViewById<Button>(R.id.aiAnswerButton).setOnClickListener {
-            val entry = CallRegistry.snapshot().firstOrNull() ?: return@setOnClickListener
+            val entry = currentCallEntry() ?: return@setOnClickListener
             CallMindBackend.answerWithAi(entry.callId) { res ->
                 if (!res.ok) toast(res.error ?: "Could not start AI")
             }
         }
         findViewById<Button>(R.id.answerButton).setOnClickListener {
-            val entry = CallRegistry.snapshot().firstOrNull() ?: return@setOnClickListener
+            val entry = currentCallEntry() ?: return@setOnClickListener
             CallMindBackend.answerManual(entry.callId)
         }
         findViewById<Button>(R.id.declineButton).setOnClickListener {
-            val entry = CallRegistry.snapshot().firstOrNull() ?: return@setOnClickListener
-            CallMindBackend.rejectCall(entry.callId)
+            val entry = currentCallEntry() ?: return@setOnClickListener
+            CallMindBackend.rejectCall(entry.callId) { res ->
+                if (!res.ok) handleDeadCallOrToast(entry.callId, res.error)
+            }
         }
         toggleAiButton.setOnClickListener {
-            val entry = CallRegistry.snapshot().firstOrNull() ?: return@setOnClickListener
+            val entry = currentCallEntry() ?: return@setOnClickListener
             if (CallMindBackend.isAiActiveFor(entry.callId)) {
                 CallMindBackend.stopAiTakeOver(entry.callId)
             } else {
@@ -115,7 +118,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
             }
         }
         holdButton.setOnClickListener {
-            val entry = CallRegistry.snapshot().firstOrNull() ?: return@setOnClickListener
+            val entry = currentCallEntry() ?: return@setOnClickListener
             if (CallRegistry.androidState(entry.call) == Call.STATE_HOLDING) {
                 CallMindBackend.unholdCall(entry.callId)
             } else {
@@ -127,14 +130,37 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
         }
         endButton.setOnClickListener {
             val testId = CallMindBackend.activeTestCallId()
-            if (testId != null) {
+            val entry = currentCallEntry()
+            if (entry == null && testId != null) {
                 CallMindBackend.stopTestAiSession()
                 finish()
                 return@setOnClickListener
             }
-            val entry = CallRegistry.snapshot().firstOrNull() ?: return@setOnClickListener
-            CallMindBackend.hangupCall(entry.callId)
+            if (entry == null) {
+                finish()
+                return@setOnClickListener
+            }
+            val state = CallRegistry.androidState(entry.call)
+            if (state == Call.STATE_DISCONNECTED || state == Call.STATE_DISCONNECTING) {
+                CallRegistry.removeById(entry.callId)
+                CallNotificationManager.cancel(this, entry.callId)
+                render()
+                return@setOnClickListener
+            }
+            endButton.text = "Ending..."
+            val action: ((com.callmind.ai.telecom.CallCommandController.Result) -> Unit) -> Unit =
+                if (state == Call.STATE_RINGING) {
+                    { cb -> CallMindBackend.rejectCall(entry.callId, cb) }
+                } else {
+                    { cb -> CallMindBackend.hangupCall(entry.callId, cb) }
+                }
+            action { res ->
+                if (!res.ok) {
+                    handleDeadCallOrToast(entry.callId, res.error)
+                }
+            }
         }
+        preferredCallId = intent.getStringExtra(CallNotificationManager.EXTRA_CALL_ID)
         buildKeypad()
         if (intent.getBooleanExtra(EXTRA_TEST_MODE, false)) {
             testStartedAtMs = System.currentTimeMillis()
@@ -145,7 +171,22 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        intent.getStringExtra(CallNotificationManager.EXTRA_CALL_ID)?.let { preferredCallId = it }
         handleNotificationAction(intent)
+        render()
+    }
+
+    private fun currentCallEntry(): CallRegistry.Entry? = CallRegistry.primaryCall(preferredCallId)
+
+    private fun handleDeadCallOrToast(callId: String, error: String?) {
+        if (error == "call_not_found") {
+            CallRegistry.removeById(callId)
+            CallNotificationManager.cancel(this, callId)
+            render()
+            return
+        }
+        endButton.text = "End call"
+        toast(error ?: "Could not end call")
     }
 
     private fun handleNotificationAction(src: Intent?) {
@@ -220,7 +261,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
                     text = digit
                     textSize = 20f
                     setOnClickListener {
-                        val entry = CallRegistry.snapshot().firstOrNull() ?: return@setOnClickListener
+                        val entry = currentCallEntry() ?: return@setOnClickListener
                         CallMindBackend.sendDtmf(entry.callId, digit)
                     }
                 },
@@ -235,7 +276,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
 
     private fun render() {
         val testId = CallMindBackend.activeTestCallId()
-        val entry = CallRegistry.snapshot().firstOrNull()
+        val entry = currentCallEntry()
         if (entry == null && testId == null) {
             finish()
             return
@@ -291,7 +332,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
         holdButton.visibility = if (canHold || state == Call.STATE_HOLDING) View.VISIBLE else View.GONE
         holdButton.text = if (state == Call.STATE_HOLDING) "Resume" else "Hold"
         toggleAiButton.text = if (aiActive) "Take over" else "Hand to AI"
-        endButton.text = "End call"
+        endButton.text = if (state == Call.STATE_DISCONNECTING || state == Call.STATE_DISCONNECTED) "Close" else "End call"
         if (!connected) keypad.visibility = View.GONE
 
         renderAiBanner(callEntry.callId, showWhenActive = aiActive)
