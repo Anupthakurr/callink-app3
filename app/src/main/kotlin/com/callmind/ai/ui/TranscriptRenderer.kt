@@ -44,7 +44,7 @@ object TranscriptRenderer {
                 }
             }
             val roleLabel = TextView(context).apply {
-                text = if (isAgent) "CallMind AI" else "Caller"
+                text = if (isAgent) "GoCall.AI" else "Caller"
                 textSize = 10f
                 setTextColor(context.getColor(if (darkSurface) R.color.incall_muted else R.color.muted))
                 setPadding(dp(context, 6), 0, dp(context, 6), dp(context, 3))

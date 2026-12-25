@@ -1,8 +1,12 @@
-# CallMind AI (`callink-app3`)
+<p align="center">
+  <img src="app/src/main/res/drawable-nodpi/gocall_logo_full.png" alt="GoCall.AI — AI Calling Agent & Assistant" width="420" />
+</p>
+
+# GoCall.AI (`callink-app3`)
 
 **An Android dialer and AI voice calling app with the entire backend embedded inside the APK.**
 
-CallMind AI turns an Android phone's SIM card into an autonomous AI calling assistant—placing goal-driven outbound calls, answering incoming calls with AI, handling dual-SIM selection, transcribing conversations live, saving structured messages/summaries to on-device SQLite, and exposing an optional local REST API & web console right from the phone. No external server, no PC, no tunnel, and no root required.
+GoCall.AI turns an Android phone's SIM card into an autonomous AI calling assistant—placing goal-driven outbound calls, answering incoming calls with AI, handling dual-SIM selection, transcribing conversations live, saving structured messages/summaries to on-device SQLite, and exposing an optional local REST API & web console right from the phone. No external server, no PC, no tunnel, and no root required.
 
 > **Verified on real hardware:** End-to-end tested on a **Redmi Note 12 5G (`22111317I`, Android 14 / dual Jio SIMs)** — embedded backend, shell-UID call audio (`uid=2000`), Dual-SIM dialing, and live Gemini Live calling confirmed working.
 
@@ -107,8 +111,8 @@ Everything runs inside one Android app process (`com.callmind.ai`) alongside its
 
 ### Setup Steps on the Phone
 1. Install `app-debug.apk`.
-2. Open **CallMind AI** and complete the 4 setup items on the **Call & AI** tab:
-   - **1. Default phone app:** Tap **Set** and select **CallMind AI**.
+2. Open **GoCall.AI** and complete the 4 setup items on the **Call & AI** tab:
+   - **1. Default phone app:** Tap **Set** and select **GoCall.AI**.
    - **2. Call audio helper:** While on Wi-Fi, tap **Set up**, enable **Developer options → Wireless debugging**, tap **Pair device with pairing code**, and enter the 6-digit code in the notification reply.
    - **3. Gemini Live API key:** Open **Settings**, paste your Gemini API key, configure your name/voice/model (and preferred SIM on dual-SIM phones), and tap **Save Settings**.
    - **4. Background running:** Tap **Allow** to exempt the app from battery sleep so background auto-answer stays active.
@@ -127,7 +131,7 @@ When enabled in **Settings → Embedded REST API backend** (default port `8787`)
 
 | Method & Path | Description |
 |---|---|
-| `GET /health` | Public health check (`{"ok":true,"service":"callmind-embedded","version":"1.0.0"}`) |
+| `GET /health` | Public health check (`{"ok":true,"service":"gocall-embedded","version":"1.0.0"}`) |
 | `GET /` | Built-in browser console UI |
 | `GET /v1/status` | Backend, Gemini config, `audioStatus` (`ready` / `stopped` / `setup_required`), and active call IDs |
 | `GET /v1/calls` | List recorded calls (`?limit=50`) |
@@ -177,7 +181,7 @@ curl -X POST http://<PHONE_IP>:8787/v1/calls \
 - **`INSTALL_FAILED_USER_RESTRICTED` on Xiaomi / MIUI / HyperOS:**
   - Turn on **Developer options → Install via USB** and keep the phone unlocked to tap **Install** when prompted (or install the APK manually from File Manager).
 - **Audio plays on the handset instead of silently through AI:**
-  - Confirm **CallMind AI** is set as the **Default phone app** (Setup Step 1) and **Call audio helper** shows ready.
+  - Confirm **GoCall.AI** is set as the **Default phone app** (Setup Step 1) and **Call audio helper** shows ready.
 
 ---
 

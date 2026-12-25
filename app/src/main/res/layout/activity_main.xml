@@ -27,7 +27,7 @@
             android:paddingEnd="16dp"
             android:paddingBottom="24dp">
 
-            <!-- Brand Hero Card (completely unique to CallMind AI) -->
+            <!-- Brand Hero Card -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -43,16 +43,18 @@
                     android:orientation="horizontal">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_ai_orb">
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="@drawable/bg_logo_tile"
+                        android:elevation="2dp"
+                        android:padding="4dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_wave" />
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:contentDescription="GoCall.AI"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/gocall_icon_mark" />
                     </FrameLayout>
 
                     <LinearLayout
@@ -67,7 +69,7 @@
                             android:layout_height="wrap_content"
                             android:fontFamily="sans-serif-medium"
                             android:letterSpacing="-0.02"
-                            android:text="CallMind AI"
+                            android:text="GoCall.AI"
                             android:textColor="@color/hero_ink"
                             android:textSize="20sp" />
 

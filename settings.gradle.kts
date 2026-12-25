@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CallMindAI"
+rootProject.name = "GoCall.AI"
 include(":app")

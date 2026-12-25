@@ -17,7 +17,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Hardware-accelerated vector loading & voice-waveform animation matching CallMind AI's
+ * Hardware-accelerated vector loading & voice-waveform animation matching GoCall.AI's
  * Royal Indigo (#4F46E5) -> Electric Cyan (#06B6D4) palette. Zero external animation dependencies.
  *
  * - Hero mode (`compact = false`): soft ambient halo, dual expanding sonar rings, glowing orb,

@@ -986,7 +986,7 @@ object CallMindBackend {
                     200,
                     JSONObject()
                         .put("ok", true)
-                        .put("service", "callmind-embedded")
+                        .put("service", "gocall-embedded")
                         .put("version", "1.0.0"),
                 )
             }
@@ -1278,7 +1278,7 @@ object CallMindBackend {
         <html lang="en">
         <head>
         <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>CallMind AI — Studio Console</title>
+        <title>GoCall.AI — Studio Console</title>
         <style>
           :root{--bg:#0b1020;--card:#131a30;--card2:#1a2340;--border:#27325a;--ink:#f8fafc;--muted:#9aa7d6;--accent:#4f46e5;--cyan:#06b6d4;--ok:#10b981;--bad:#f43f5e;--warn:#f59e0b}
           *{box-sizing:border-box}
@@ -1329,7 +1329,7 @@ object CallMindBackend {
           <div class="hero">
             <div class="row">
               <div class="grow">
-                <h1>CallMind AI Studio Console</h1>
+                <h1>GoCall.AI Studio Console</h1>
                 <p class="sub">Embedded on-phone backend · Zero-latency grounded memory & live call control</p>
               </div>
               <div class="row">

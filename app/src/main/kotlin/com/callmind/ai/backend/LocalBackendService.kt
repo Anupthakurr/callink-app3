@@ -35,7 +35,7 @@ class LocalBackendService : Service() {
     private fun buildNotification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "CallMind embedded backend", NotificationManager.IMPORTANCE_MIN).apply {
+            NotificationChannel(CHANNEL_ID, "GoCall.AI embedded backend", NotificationManager.IMPORTANCE_MIN).apply {
                 description = "Keeps the local call backend and AI auto-answer ready."
                 setShowBadge(false)
             },

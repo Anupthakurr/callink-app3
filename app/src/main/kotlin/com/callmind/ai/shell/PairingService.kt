@@ -63,7 +63,7 @@ class PairingService : Service() {
                 ShellLauncher.pair(this, port, code)
                 notify(status("Paired. Starting call-audio helper..."))
                 when (val result = ShellLauncher.ensureRunning(this)) {
-                    ShellLauncher.Result.Running -> "Call audio ready. You can return to CallMind AI."
+                    ShellLauncher.Result.Running -> "Call audio ready. You can return to GoCall.AI."
                     ShellLauncher.Result.PairingRequired -> "Pairing was not accepted. Try again."
                     ShellLauncher.Result.NeedsWifi -> "Paired. Connect to Wi-Fi once to start call audio."
                     ShellLauncher.Result.WirelessDebuggingOff -> "Paired. Turn on Wireless debugging to start call audio."
@@ -84,7 +84,7 @@ class PairingService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) = timedOut()
 
     private fun timedOut() {
-        notify(status("Pairing timed out. Tap Set up again in CallMind AI.", done = true))
+        notify(status("Pairing timed out. Tap Set up again in GoCall.AI.", done = true))
         stopSelf()
     }
 
@@ -113,7 +113,7 @@ class PairingService : Service() {
 
     private fun builder(text: String) = Notification.Builder(this, CHANNEL_ID)
         .setSmallIcon(android.R.drawable.stat_sys_phone_call)
-        .setContentTitle("CallMind AI audio setup")
+        .setContentTitle("GoCall.AI audio setup")
         .setContentText(text)
         .setStyle(Notification.BigTextStyle().bigText(text))
         .setOnlyAlertOnce(false)

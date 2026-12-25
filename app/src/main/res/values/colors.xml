@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- CallMind AI — Royal Indigo & Electric Cyan (Light) -->
+    <!-- GoCall.AI — Royal Indigo & Electric Cyan (Light) -->
     <color name="paper">#F2F4FA</color>
     <color name="surface">#FFFFFF</color>
     <color name="surface_tint">#EEF1FB</color>

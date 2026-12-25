@@ -219,9 +219,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private lateinit var knowledgeEmptyText: TextView
     private lateinit var knowledgeDocsContainer: LinearLayout
     private lateinit var launchOverlay: View
-    private lateinit var launchPulseView: VoicePulseView
-    private lateinit var launchProgressBar: ProgressBar
-    private lateinit var launchStatusText: TextView
+    private lateinit var launchLogoAnimView: GoCallSplashView
     private var launchFinished = false
     private lateinit var restEndpointText: TextView
     private lateinit var restEnabledSwitch: Switch
@@ -328,9 +326,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             insets
         }
         launchOverlay = findViewById(R.id.launchOverlay)
-        launchPulseView = findViewById(R.id.launchPulseView)
-        launchProgressBar = findViewById(R.id.launchProgressBar)
-        launchStatusText = findViewById(R.id.launchStatusText)
+        launchLogoAnimView = findViewById(R.id.launchLogoAnimView)
         launchOverlay.setOnClickListener { dismissLaunchOverlay() }
 
         backendDot = findViewById(R.id.backendDot)
@@ -481,7 +477,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         }
         findViewById<Button>(R.id.copyApiKeyButton).setOnClickListener {
             val key = CallMindBackend.settings().restApiKey
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("CallMind API Key", key))
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("GoCall.AI API Key", key))
             toast("API key copied")
         }
         findViewById<Button>(R.id.rotateApiKeyButton).setOnClickListener {
@@ -1375,7 +1371,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             return
         }
         val url = "$endpoint/"
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("CallMind Web UI", url))
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("GoCall.AI Web UI", url))
         AlertDialog.Builder(this, R.style.Cm_Dialog)
             .setTitle("Knowledge Base Web UI")
             .setMessage(
@@ -1826,9 +1822,9 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
                     ShellLauncher.Result.PairingRequired -> toast("Wireless pairing needed. Tap Set up.")
                     ShellLauncher.Result.WirelessDebuggingOff -> showAudioHelpDialog(
                         title = "Turn on Wireless debugging",
-                        message = "Wireless debugging is currently turned off, so CallMind AI cannot reach Android's local ADB daemon.\n\n" +
-                            "Turn on Wireless debugging in Developer options, then come back to CallMind AI — it will start automatically.\n\n" +
-                            "(Tip on Xiaomi/MIUI: turning on \"USB debugging (Security settings)\" lets CallMind AI keep it enabled automatically.)",
+                        message = "Wireless debugging is currently turned off, so GoCall.AI cannot reach Android's local ADB daemon.\n\n" +
+                            "Turn on Wireless debugging in Developer options, then come back to GoCall.AI — it will start automatically.\n\n" +
+                            "(Tip on Xiaomi/MIUI: turning on \"USB debugging (Security settings)\" lets GoCall.AI keep it enabled automatically.)",
                     )
                     is ShellLauncher.Result.Failed -> showAudioHelpDialog(
                         title = "Call audio helper didn't start",
@@ -1918,7 +1914,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
 
     override fun onDestroy() {
         studioHandler.removeCallbacksAndMessages(null)
-        launchPulseView.stopAnimation()
+        launchLogoAnimView.stopSequence()
         ioExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -1929,23 +1925,9 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         launchOverlay.alpha = 1f
         launchOverlay.scaleX = 1f
         launchOverlay.scaleY = 1f
-        launchProgressBar.progress = 0
-        launchStatusText.text = "Starting embedded AI engine..."
-        launchPulseView.energy = 0.9f
-        launchPulseView.startAnimation()
-
-        ObjectAnimator.ofInt(launchProgressBar, "progress", 0, 100).apply {
-            duration = 1280L
-            interpolator = AccelerateDecelerateInterpolator()
-            start()
+        launchLogoAnimView.startSequence {
+            studioHandler.postDelayed({ dismissLaunchOverlay() }, 180L)
         }
-        studioHandler.postDelayed({
-            if (!launchFinished) launchStatusText.text = "Mounting grounded memory..."
-        }, 460L)
-        studioHandler.postDelayed({
-            if (!launchFinished) launchStatusText.text = "Voice Studio & dialer ready"
-        }, 940L)
-        studioHandler.postDelayed({ dismissLaunchOverlay() }, 1420L)
     }
 
     private fun dismissLaunchOverlay() {
@@ -1953,12 +1935,12 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         launchFinished = true
         launchOverlay.animate()
             .alpha(0f)
-            .scaleX(1.05f)
-            .scaleY(1.05f)
-            .setDuration(360L)
+            .scaleX(1.03f)
+            .scaleY(1.03f)
+            .setDuration(320L)
             .setInterpolator(AccelerateDecelerateInterpolator())
             .withEndAction {
-                launchPulseView.stopAnimation()
+                launchLogoAnimView.stopSequence()
                 launchOverlay.visibility = View.GONE
                 launchOverlay.scaleX = 1f
                 launchOverlay.scaleY = 1f

@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
  * Runs inside the shell-UID process (CAPTURE_AUDIO_OUTPUT + MODIFY_PHONE_STATE).
  * Captures VOICE_DOWNLINK (remote caller voice) and injects AI voice directly into the
  * TELEPHONY output device (call uplink), exchanging 16 kHz mono PCM frames over loopback
- * WebSocket with the embedded backend inside CallMind AI.
+ * WebSocket with the embedded backend inside GoCall.AI.
  */
 class CallAudioEngine(private val context: Context?) {
     data class Target(val callId: String, val mediaUrl: String, val token: String)

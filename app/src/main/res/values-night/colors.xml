@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- CallMind AI — Midnight Studio (Dark) -->
+    <!-- GoCall.AI — Midnight Studio (Dark) -->
     <color name="paper">#090D1D</color>
     <color name="surface">#121831</color>
     <color name="surface_tint">#182040</color>
