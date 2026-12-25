@@ -25,7 +25,7 @@ GoCall.AI turns an Android phone's SIM card into an autonomous AI calling assist
   - **Mid-Call Handoff & Takeover:** Tap **Hand to AI** during a live manual call to let the AI take over silently, or tap **Take over** to return call audio back to your handset (`exitBackgroundAudioProcessing`).
 - **Dual-SIM Support**
   - **In-call SIM picker:** When Android Telecom requests account selection (`STATE_SELECT_PHONE_ACCOUNT`), choose `SIM 1` or `SIM 2` directly inside `InCallActivity`, with a **Remember as default SIM for future calls** toggle.
-  - **Default Calling SIM in Settings:** Pre-select a preferred SIM (`Ask every time`, `SIM 1 · <carrier>`, `SIM 2 · <carrier>`) so AI calls and REST API calls dial immediately without stalling.
+  - **Default Calling SIM in Settings:** Pre-select a preferred SIM (`Ask every time`, `SIM 1 · <carrier>`, `SIM 2 · <carrier>`) so AI calls dial immediately without stalling.
   - Automatically passes `TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE` when a preferred SIM is saved or when only one SIM is installed.
 - **In-App Voice Studio (`Studio` Tab — No SIM Needed)**
   - Dedicated dark Voice Studio cockpit right inside the app to call and test your AI live over mic & speaker (or via silent typed messages) before dialing a real carrier number.
@@ -33,10 +33,7 @@ GoCall.AI turns an Android phone's SIM card into an autonomous AI calling assist
   - Real-time animated pulsing AI orb, dual **Mic Input / AI Voice** RMS level meters, live call timer, **Mute Mic**, **Speaker / Earpiece** toggle, **Record ON/OFF** toggle, quick **Voice** chips, quick **Starting Language** switcher, live chat transcript bubbles, and instant **Saved Message / Call Summary** readout.
 - **On-Device SQLite History & Transcripts**
   - Stores calls, call state events, live/completed transcripts, and AI-captured messages/summaries locally in `callmind.db`.
-  - Filter by **All calls**, **AI calls**, or **Messages**, and open any call for full chat bubbles, urgency level, callback details, and event timeline.
-- **Embedded Local REST API & Mini Web Console**
-  - Runs an HTTP/1.1 server directly inside the app (default port `8787`, loopback `127.0.0.1` by default, optional LAN `0.0.0.0` toggle) protected by an auto-generated `cm_...` API key.
-  - Includes a built-in responsive web dashboard at `GET /` for placing AI calls and inspecting calls/messages from a browser when LAN access is enabled.
+  - Filter by **All**, **AI calls**, **Messages**, or **Recordings**, and open any call for full chat bubbles, urgency level, callback details, and event timeline.
 - **Multilingual Auto-Detection & Code-Switching**
   - **16 starting language options** in **Config → Language & Code-Switching**: *Auto-Detect (Dynamically Matches Caller's Language)*, Hindi (हिंदी), English (US / International), Maithili (मैथिली), Spanish (Español), French (Français), German (Deutsch), Japanese (日本語), Mandarin Chinese (中文), Arabic (العربية), Portuguese (Português), Russian (Русский), Italian (Italiano), Korean (한국어), Bengali (বাংলা), and Marathi (मराठी).
   - Real-time dynamic detection and code-switching (including Hinglish and mixed regional dialects) while greeting and conversing in your chosen default language.
@@ -206,7 +203,7 @@ app/src/main/kotlin/com/callmind/ai/
 │   └── MediaStream.kt               # PCM frame constants & control messages
 ├── backend/
 │   ├── CallDatabase.kt              # Embedded SQLite schema (calls, events, transcripts, messages, knowledge_docs)
-│   ├── CallMindBackend.kt           # In-process backend orchestrator, ground-memory cache, SIM selection & REST API
+│   ├── CallMindBackend.kt           # In-process backend orchestrator, ground-memory cache & SIM selection
 │   ├── EmbeddedHttpServer.kt        # Zero-dependency HTTP/1.1 + WebSocket server (up to 16 MB uploads)
 │   ├── EmbeddedWebSocket.kt         # RFC 6455 frame encoder/decoder
 │   ├── KnowledgeExtractor.kt        # On-device .pdf/.docx/.txt/.md/.csv/.json text extractor & tokenizer
