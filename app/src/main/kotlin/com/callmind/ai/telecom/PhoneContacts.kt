@@ -1,7 +1,12 @@
 package com.callmind.ai.telecom
 
 import android.content.Context
+import android.provider.CallLog
 import android.provider.ContactsContract
+import com.callmind.ai.backend.CallRecord
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -16,6 +21,18 @@ object PhoneContacts {
         val normalizedNumber: String,
         val label: String,
         val starred: Boolean,
+        val photoUri: String? = null,
+    )
+
+    data class RecentCallEntry(
+        val key: String,
+        val name: String,
+        val number: String,
+        val normalizedNumber: String,
+        val callType: String, // "incoming" | "outgoing" | "missed" | "rejected" | "ai"
+        val timestampMs: Long,
+        val durationSec: Long,
+        val isAiCall: Boolean = false,
         val photoUri: String? = null,
     )
 
@@ -104,6 +121,163 @@ object PhoneContacts {
 
     fun normalizePhone(raw: String): String =
         raw.filter { it.isDigit() || it == '+' }.trim()
+
+    fun loadSystemCallLog(context: Context, contacts: List<ContactEntry>, limit: Int = 120): List<RecentCallEntry> {
+        val bySuffix = contacts.associateBy { dedupeSuffix(it.normalizedNumber) }
+        val projection = arrayOf(
+            CallLog.Calls._ID,
+            CallLog.Calls.NUMBER,
+            CallLog.Calls.CACHED_NAME,
+            CallLog.Calls.TYPE,
+            CallLog.Calls.DATE,
+            CallLog.Calls.DURATION,
+        )
+        val out = mutableListOf<RecentCallEntry>()
+        runCatching {
+            context.contentResolver.query(
+                CallLog.Calls.CONTENT_URI,
+                projection,
+                null,
+                null,
+                "${CallLog.Calls.DATE} DESC",
+            )?.use { c ->
+                val idIdx = c.getColumnIndex(CallLog.Calls._ID)
+                val numIdx = c.getColumnIndex(CallLog.Calls.NUMBER)
+                val nameIdx = c.getColumnIndex(CallLog.Calls.CACHED_NAME)
+                val typeIdx = c.getColumnIndex(CallLog.Calls.TYPE)
+                val dateIdx = c.getColumnIndex(CallLog.Calls.DATE)
+                val durIdx = c.getColumnIndex(CallLog.Calls.DURATION)
+                while (c.moveToNext() && out.size < limit) {
+                    val number = if (numIdx >= 0 && !c.isNull(numIdx)) c.getString(numIdx).trim() else ""
+                    if (number.isEmpty()) continue
+                    val normalized = normalizePhone(number)
+                    val matched = bySuffix[dedupeSuffix(normalized)]
+                    val cachedName = if (nameIdx >= 0 && !c.isNull(nameIdx)) c.getString(nameIdx).trim() else ""
+                    val name = matched?.name ?: cachedName.ifEmpty { number }
+                    val rawType = if (typeIdx >= 0 && !c.isNull(typeIdx)) c.getInt(typeIdx) else CallLog.Calls.OUTGOING_TYPE
+                    val type = when (rawType) {
+                        CallLog.Calls.INCOMING_TYPE -> "incoming"
+                        CallLog.Calls.OUTGOING_TYPE -> "outgoing"
+                        CallLog.Calls.MISSED_TYPE -> "missed"
+                        CallLog.Calls.REJECTED_TYPE -> "rejected"
+                        else -> "outgoing"
+                    }
+                    val ts = if (dateIdx >= 0 && !c.isNull(dateIdx)) c.getLong(dateIdx) else 0L
+                    val dur = if (durIdx >= 0 && !c.isNull(durIdx)) c.getLong(durIdx).coerceAtLeast(0L) else 0L
+                    val id = if (idIdx >= 0 && !c.isNull(idIdx)) c.getString(idIdx) else "$number-$ts"
+                    out += RecentCallEntry(
+                        key = "sys_$id",
+                        name = name,
+                        number = number,
+                        normalizedNumber = normalized,
+                        callType = type,
+                        timestampMs = ts,
+                        durationSec = dur,
+                        photoUri = matched?.photoUri,
+                    )
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Merges Android system call log entries with GoCall.AI's SQLite calls, tagging AI calls
+     * and avoiding duplicate rows for the same call within a 90-second window.
+     */
+    fun mergeRecents(
+        systemLog: List<RecentCallEntry>,
+        appCalls: List<CallRecord>,
+        contacts: List<ContactEntry>,
+    ): List<RecentCallEntry> {
+        val bySuffix = contacts.associateBy { dedupeSuffix(it.normalizedNumber) }
+        val realAppCalls = appCalls.filter { it.direction != "test" && it.remoteNumber.isNotBlank() }
+        val result = systemLog.toMutableList()
+        val matchedAppIds = HashSet<String>()
+
+        for (i in result.indices) {
+            val sys = result[i]
+            val sysSuffix = dedupeSuffix(sys.normalizedNumber)
+            val match = realAppCalls.firstOrNull { app ->
+                app.id !in matchedAppIds &&
+                    dedupeSuffix(normalizePhone(app.remoteNumber)) == sysSuffix &&
+                    kotlin.math.abs(parseIsoMs(app.createdAt) - sys.timestampMs) <= 90_000L
+            }
+            if (match != null) {
+                matchedAppIds.add(match.id)
+                if (match.mode == "ai") {
+                    result[i] = sys.copy(isAiCall = true)
+                }
+            }
+        }
+
+        for (app in realAppCalls) {
+            if (app.id in matchedAppIds) continue
+            val norm = normalizePhone(app.remoteNumber)
+            val matched = bySuffix[dedupeSuffix(norm)]
+            val ts = parseIsoMs(app.createdAt)
+            val durSec = (app.recordingDurationMs / 1000L).coerceAtLeast(0L)
+            val type = when {
+                app.disconnectCause == "rejected" -> "rejected"
+                app.disconnectCause == "missed" -> "missed"
+                app.direction == "incoming" -> "incoming"
+                else -> "outgoing"
+            }
+            result += RecentCallEntry(
+                key = "app_${app.id}",
+                name = matched?.name ?: app.remoteNumber,
+                number = app.remoteNumber,
+                normalizedNumber = norm,
+                callType = type,
+                timestampMs = ts,
+                durationSec = durSec,
+                isAiCall = app.mode == "ai",
+                photoUri = matched?.photoUri,
+            )
+        }
+        return result.sortedByDescending { it.timestampMs }
+    }
+
+    fun filterRecents(recents: List<RecentCallEntry>, query: String): List<RecentCallEntry> {
+        val q = query.trim().lowercase(Locale.US)
+        if (q.isEmpty()) return recents
+        val qDigits = q.filter { it.isDigit() }
+        return recents.filter { r ->
+            r.name.lowercase(Locale.US).contains(q) ||
+                r.number.lowercase(Locale.US).contains(q) ||
+                (qDigits.isNotEmpty() && r.normalizedNumber.contains(qDigits))
+        }
+    }
+
+    fun formatCallDuration(seconds: Long): String {
+        val s = seconds.coerceAtLeast(0L)
+        if (s == 0L) return ""
+        val h = s / 3600L
+        val m = (s % 3600L) / 60L
+        val rem = s % 60L
+        return when {
+            h > 0 -> "${h}h ${m}m"
+            m > 0 -> "${m}m ${rem}s"
+            else -> "${rem}s"
+        }
+    }
+
+    fun formatRecentTime(timestampMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+        if (timestampMs <= 0L) return ""
+        val diffSec = ((nowMs - timestampMs) / 1000L).coerceAtLeast(0L)
+        return when {
+            diffSec < 60L -> "Just now"
+            diffSec < 3600L -> "${diffSec / 60L}m ago"
+            diffSec < 86_400L -> TIME_ONLY_FMT.format(Instant.ofEpochMilli(timestampMs).atZone(ZoneId.systemDefault()))
+            else -> DATE_TIME_FMT.format(Instant.ofEpochMilli(timestampMs).atZone(ZoneId.systemDefault()))
+        }
+    }
+
+    private fun parseIsoMs(iso: String): Long =
+        runCatching { Instant.parse(iso).toEpochMilli() }.getOrDefault(0L)
+
+    private val TIME_ONLY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+    private val DATE_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, HH:mm")
 
     fun initialsFor(name: String): String {
         val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }

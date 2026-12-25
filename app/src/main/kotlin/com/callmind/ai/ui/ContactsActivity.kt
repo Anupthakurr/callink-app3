@@ -35,11 +35,15 @@ import java.util.concurrent.Executors
 class ContactsActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
 
+    private enum class FilterMode { ALL, STARRED, RECENTS }
+
     private lateinit var countText: TextView
     private lateinit var searchInput: EditText
     private lateinit var clearSearch: TextView
     private lateinit var filterAll: TextView
     private lateinit var filterStarred: TextView
+    private lateinit var filterRecents: TextView
+    private lateinit var callLogBanner: View
     private lateinit var permissionCard: View
     private lateinit var grantButton: Button
     private lateinit var loadingRow: View
@@ -49,40 +53,83 @@ class ContactsActivity : Activity() {
 
     private var allContacts: List<PhoneContacts.ContactEntry> = emptyList()
     private var visibleContacts: List<PhoneContacts.ContactEntry> = emptyList()
-    private var starredOnly = false
+    private var allRecents: List<PhoneContacts.RecentCallEntry> = emptyList()
+    private var visibleRecents: List<PhoneContacts.RecentCallEntry> = emptyList()
+    private var filterMode = FilterMode.ALL
     private var pendingCall: Triple<String, Boolean, String?>? = null
 
     private val adapter = object : BaseAdapter() {
-        override fun getCount(): Int = visibleContacts.size
-        override fun getItem(position: Int): PhoneContacts.ContactEntry = visibleContacts[position]
+        override fun getCount(): Int =
+            if (filterMode == FilterMode.RECENTS) visibleRecents.size else visibleContacts.size
+
+        override fun getItem(position: Int): Any =
+            if (filterMode == FilterMode.RECENTS) visibleRecents[position] else visibleContacts[position]
+
         override fun getItemId(position: Int): Long = position.toLong()
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val view = convertView ?: LayoutInflater.from(this@ContactsActivity)
                 .inflate(R.layout.item_contact_row, parent, false)
             val holder = (view.tag as? RowHolder) ?: RowHolder(view).also { view.tag = it }
-            val entry = visibleContacts[position]
 
-            holder.name.text = entry.name
-            holder.star.visibility = if (entry.starred) View.VISIBLE else View.GONE
-            holder.number.text = "${entry.number} · ${entry.label}"
-            holder.avatarText.text = PhoneContacts.initialsFor(entry.name)
-
-            if (!entry.photoUri.isNullOrBlank()) {
-                val applied = runCatching {
-                    holder.avatarImage.setImageURI(Uri.parse(entry.photoUri))
-                    holder.avatarImage.drawable != null
-                }.getOrDefault(false)
-                holder.avatarImage.visibility = if (applied) View.VISIBLE else View.GONE
-                holder.avatarText.visibility = if (applied) View.GONE else View.VISIBLE
+            if (filterMode == FilterMode.RECENTS) {
+                val entry = visibleRecents[position]
+                bindAvatar(holder, entry.name, entry.photoUri)
+                holder.name.text = if (entry.isAiCall) "${entry.name} · AI" else entry.name
+                holder.star.visibility = View.GONE
+                val arrow = when (entry.callType) {
+                    "incoming" -> "↙ In"
+                    "missed" -> "✕ Missed"
+                    "rejected" -> "✕ Declined"
+                    else -> "↗ Out"
+                }
+                val dur = PhoneContacts.formatCallDuration(entry.durationSec)
+                val time = PhoneContacts.formatRecentTime(entry.timestampMs)
+                holder.number.text = buildString {
+                    append(arrow)
+                    if (time.isNotEmpty()) append(" · ").append(time)
+                    if (dur.isNotEmpty()) append(" · ").append(dur)
+                    if (entry.name != entry.number) append(" · ").append(entry.number)
+                }
+                holder.number.setTextColor(
+                    getColor(
+                        if (entry.callType == "missed" || entry.callType == "rejected") R.color.bad else R.color.muted,
+                    ),
+                )
+                holder.aiButton.setOnClickListener {
+                    showAiCallDialog(entry.name, entry.number)
+                }
+                holder.manualButton.setOnClickListener {
+                    placeContactCall(entry.number, useAi = false, goal = null)
+                }
             } else {
-                holder.avatarImage.visibility = View.GONE
-                holder.avatarText.visibility = View.VISIBLE
+                val entry = visibleContacts[position]
+                bindAvatar(holder, entry.name, entry.photoUri)
+                holder.name.text = entry.name
+                holder.star.visibility = if (entry.starred) View.VISIBLE else View.GONE
+                holder.number.text = "${entry.number} · ${entry.label}"
+                holder.number.setTextColor(getColor(R.color.muted))
+                holder.aiButton.setOnClickListener { showAiCallDialog(entry.name, entry.number) }
+                holder.manualButton.setOnClickListener {
+                    placeContactCall(entry.number, useAi = false, goal = null)
+                }
             }
-
-            holder.aiButton.setOnClickListener { showAiCallDialog(entry) }
-            holder.manualButton.setOnClickListener { placeContactCall(entry.number, useAi = false, goal = null) }
             return view
+        }
+    }
+
+    private fun bindAvatar(holder: RowHolder, name: String, photoUri: String?) {
+        holder.avatarText.text = PhoneContacts.initialsFor(name)
+        if (!photoUri.isNullOrBlank()) {
+            val applied = runCatching {
+                holder.avatarImage.setImageURI(Uri.parse(photoUri))
+                holder.avatarImage.drawable != null
+            }.getOrDefault(false)
+            holder.avatarImage.visibility = if (applied) View.VISIBLE else View.GONE
+            holder.avatarText.visibility = if (applied) View.GONE else View.VISIBLE
+        } else {
+            holder.avatarImage.visibility = View.GONE
+            holder.avatarText.visibility = View.VISIBLE
         }
     }
 
@@ -111,6 +158,11 @@ class ContactsActivity : Activity() {
         clearSearch = findViewById(R.id.contactsClearSearch)
         filterAll = findViewById(R.id.contactsFilterAll)
         filterStarred = findViewById(R.id.contactsFilterStarred)
+        filterRecents = findViewById(R.id.contactsFilterRecents)
+        callLogBanner = findViewById(R.id.contactsCallLogBanner)
+        findViewById<Button>(R.id.contactsGrantCallLogButton).setOnClickListener {
+            requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), REQ_READ_CALL_LOG)
+        }
         permissionCard = findViewById(R.id.contactsPermissionCard)
         grantButton = findViewById(R.id.contactsGrantButton)
         loadingRow = findViewById(R.id.contactsLoadingRow)
@@ -122,20 +174,27 @@ class ContactsActivity : Activity() {
         listView = findViewById(R.id.contactsListView)
         listView.adapter = adapter
         listView.setOnItemClickListener { _, _, position, _ ->
-            val entry = visibleContacts.getOrNull(position) ?: return@setOnItemClickListener
+            val (name, number) = if (filterMode == FilterMode.RECENTS) {
+                val r = visibleRecents.getOrNull(position) ?: return@setOnItemClickListener
+                r.name to r.number
+            } else {
+                val c = visibleContacts.getOrNull(position) ?: return@setOnItemClickListener
+                c.name to c.number
+            }
             setResult(
                 RESULT_OK,
                 Intent()
-                    .putExtra(EXTRA_NAME, entry.name)
-                    .putExtra(EXTRA_NUMBER, entry.number),
+                    .putExtra(EXTRA_NAME, name)
+                    .putExtra(EXTRA_NUMBER, number),
             )
             finish()
         }
 
         findViewById<Button>(R.id.contactsBackButton).setOnClickListener { finish() }
         clearSearch.setOnClickListener { searchInput.setText("") }
-        filterAll.setOnClickListener { setFilter(starred = false) }
-        filterStarred.setOnClickListener { setFilter(starred = true) }
+        filterAll.setOnClickListener { setFilter(FilterMode.ALL) }
+        filterStarred.setOnClickListener { setFilter(FilterMode.STARRED) }
+        filterRecents.setOnClickListener { setFilter(FilterMode.RECENTS) }
         grantButton.setOnClickListener { requestContactsPermissionOrSettings() }
 
         searchInput.addTextChangedListener(
@@ -152,9 +211,11 @@ class ContactsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (hasContactsPermission()) {
+        if (filterMode == FilterMode.RECENTS) {
+            loadData()
+        } else if (hasContactsPermission()) {
             permissionCard.visibility = View.GONE
-            if (allContacts.isEmpty()) loadContacts()
+            loadData()
         } else {
             showPermissionState()
         }
@@ -168,51 +229,91 @@ class ContactsActivity : Activity() {
     private fun hasContactsPermission(): Boolean =
         checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
+    private fun hasCallLogPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
+
     private fun showPermissionState() {
         loadingRow.visibility = View.GONE
         emptyText.visibility = View.GONE
         listView.visibility = View.GONE
+        callLogBanner.visibility = View.GONE
         permissionCard.visibility = View.VISIBLE
         countText.text = "Permission required"
     }
 
     private fun requestContactsPermissionOrSettings() {
         if (hasContactsPermission()) {
-            loadContacts()
+            loadData()
             return
         }
         requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQ_READ_CONTACTS)
     }
 
-    private fun loadContacts() {
+    private fun loadData() {
         permissionCard.visibility = View.GONE
         emptyText.visibility = View.GONE
-        listView.visibility = View.GONE
-        loadingRow.visibility = View.VISIBLE
-        countText.text = "Loading contacts..."
+        if (allContacts.isEmpty() && allRecents.isEmpty()) {
+            listView.visibility = View.GONE
+            loadingRow.visibility = View.VISIBLE
+        }
+        countText.text = if (filterMode == FilterMode.RECENTS) "Loading call history..." else "Loading contacts..."
+        val canReadContacts = hasContactsPermission()
+        val canReadLog = hasCallLogPermission()
         io.execute {
-            val loaded = PhoneContacts.loadAll(this)
+            val loadedContacts = if (canReadContacts) PhoneContacts.loadAll(this) else emptyList()
+            val sysLog = if (canReadLog) PhoneContacts.loadSystemCallLog(this, loadedContacts, 150) else emptyList()
+            val appCalls = CallMindBackend.listCalls(120)
+            val mergedRecents = PhoneContacts.mergeRecents(sysLog, appCalls, loadedContacts)
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
-                allContacts = loaded
+                allContacts = loadedContacts
+                allRecents = mergedRecents
                 loadingRow.visibility = View.GONE
                 applyFilter()
             }
         }
     }
 
-    private fun setFilter(starred: Boolean) {
-        starredOnly = starred
-        filterAll.setBackgroundResource(if (!starred) R.drawable.bg_chip_selected else R.drawable.bg_chip)
-        filterAll.setTextColor(getColor(if (!starred) R.color.hero_ink else R.color.ink))
-        filterStarred.setBackgroundResource(if (starred) R.drawable.bg_chip_selected else R.drawable.bg_chip)
-        filterStarred.setTextColor(getColor(if (starred) R.color.hero_ink else R.color.ink))
-        applyFilter()
+    private fun setFilter(mode: FilterMode) {
+        filterMode = mode
+        listOf(
+            filterAll to (mode == FilterMode.ALL),
+            filterStarred to (mode == FilterMode.STARRED),
+            filterRecents to (mode == FilterMode.RECENTS),
+        ).forEach { (view, selected) ->
+            view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
+            view.setTextColor(getColor(if (selected) R.color.hero_ink else R.color.ink))
+        }
+        if (mode == FilterMode.RECENTS) {
+            permissionCard.visibility = View.GONE
+            if (allRecents.isEmpty()) loadData() else applyFilter()
+        } else if (!hasContactsPermission()) {
+            showPermissionState()
+        } else {
+            applyFilter()
+        }
     }
 
     private fun applyFilter() {
-        if (!hasContactsPermission()) return
         val q = searchInput.text?.toString().orEmpty()
+        if (filterMode == FilterMode.RECENTS) {
+            permissionCard.visibility = View.GONE
+            callLogBanner.visibility = if (hasCallLogPermission()) View.GONE else View.VISIBLE
+            visibleRecents = PhoneContacts.filterRecents(allRecents, q)
+            adapter.notifyDataSetChanged()
+            countText.text = when {
+                allRecents.isEmpty() -> "No recent calls yet"
+                q.isNotBlank() -> "${visibleRecents.size} of ${allRecents.size} recent calls"
+                else -> "${allRecents.size} recent calls"
+            }
+            emptyText.text = if (allRecents.isEmpty()) "No call history found yet." else "No calls match \"$q\"."
+            emptyText.visibility = if (visibleRecents.isEmpty()) View.VISIBLE else View.GONE
+            listView.visibility = if (visibleRecents.isEmpty()) View.GONE else View.VISIBLE
+            return
+        }
+        callLogBanner.visibility = View.GONE
+        if (!hasContactsPermission()) return
+        val starredOnly = filterMode == FilterMode.STARRED
         visibleContacts = PhoneContacts.filter(allContacts, q, starredOnly)
         adapter.notifyDataSetChanged()
         countText.text = when {
@@ -229,7 +330,7 @@ class ContactsActivity : Activity() {
         listView.visibility = if (visibleContacts.isEmpty()) View.GONE else View.VISIBLE
     }
 
-    private fun showAiCallDialog(entry: PhoneContacts.ContactEntry) {
+    private fun showAiCallDialog(name: String, number: String) {
         if (!CallMindBackend.settings().geminiConfigured) {
             toast("Add your Gemini API key in Config first")
             return
@@ -256,8 +357,8 @@ class ContactsActivity : Activity() {
         }
         listOf(
             "Book table" to "Ask to book a table for 2 tonight at 8 PM and confirm the booking.",
-            "Reminder" to "Politely remind ${entry.name} about our meeting tomorrow at 10 AM.",
-            "Callback" to "Let ${entry.name} know I called and ask when is a good time to call back.",
+            "Reminder" to "Politely remind $name about our meeting tomorrow at 10 AM.",
+            "Callback" to "Let $name know I called and ask when is a good time to call back.",
         ).forEach { (label, prompt) ->
             val chip = TextView(this).apply {
                 text = label
@@ -277,12 +378,12 @@ class ContactsActivity : Activity() {
         box.addView(presets)
 
         AlertDialog.Builder(this, R.style.Cm_Dialog)
-            .setTitle("AI Call · ${entry.name}")
-            .setMessage(entry.number)
+            .setTitle("AI Call · $name")
+            .setMessage(number)
             .setView(box)
             .setPositiveButton("Start AI Call") { _, _ ->
                 val goal = input.text.toString().trim().takeIf { it.isNotEmpty() }
-                placeContactCall(entry.number, useAi = true, goal = goal)
+                placeContactCall(number, useAi = true, goal = goal)
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -312,7 +413,7 @@ class ContactsActivity : Activity() {
         when (requestCode) {
             REQ_READ_CONTACTS -> {
                 if (granted) {
-                    loadContacts()
+                    loadData()
                 } else if (!shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS)) {
                     AlertDialog.Builder(this, R.style.Cm_Dialog)
                         .setTitle("Enable Contacts permission")
@@ -327,6 +428,10 @@ class ContactsActivity : Activity() {
                 } else {
                     toast("Contacts permission is needed to browse contacts")
                 }
+            }
+            REQ_READ_CALL_LOG -> {
+                loadData()
+                if (!granted) toast("Call Log denied — showing GoCall.AI call history only")
             }
             REQ_CALL_PHONE -> {
                 val p = pendingCall
@@ -346,5 +451,6 @@ class ContactsActivity : Activity() {
         const val EXTRA_INITIAL_GOAL = "initial_goal"
         private const val REQ_READ_CONTACTS = 3001
         private const val REQ_CALL_PHONE = 3002
+        private const val REQ_READ_CALL_LOG = 3003
     }
 }

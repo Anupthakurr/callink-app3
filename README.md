@@ -14,8 +14,8 @@ GoCall.AI turns an Android phone's SIM card into an autonomous AI calling assist
 
 ## Features
 
-- **On-Device Contacts Browser**
-  - Tap **Contacts** right beside the phone number field to browse all contacts on the device (`READ_CONTACTS`, stays 100% local on the phone), filter by **All** or **Starred**, search instantly by name or digits, select a contact into the dialer composer, or launch an **AI Call** / **Call** directly from any row.
+- **On-Device Contacts Browser & Call History**
+  - Tap **Contacts** right beside the phone number field to browse all contacts on the device (`READ_CONTACTS`, stays 100% local on the phone), filter by **All**, **Starred**, or **Call History** (merges Android's `READ_CALL_LOG` with GoCall.AI's SQLite call history, tagging AI calls and missed/declined calls), search instantly by name or digits, select a contact into the dialer composer, or launch an **AI Call** / **Call** directly from any row.
 - **Make AI Outbound Calls**
   - Dial any phone number with a custom **AI Call Goal** (or one-tap presets like *Book table*, *Order status*, *Reminder*, *Callback*).
   - Once the remote party answers, the embedded Gemini Live agent opens the conversation, handles back-and-forth dialogue with barge-in support, saves a structured outcome (`save_call_summary`), and hangs up politely (`end_call`).
@@ -126,22 +126,31 @@ GoCall.AI is architected to eliminate extra server hops and lookup stalls on eve
 
 ## Screens & Controls
 
-1. **Call & AI (Home Tab)**
-   - **Setup checklist:** Guides through Default phone app, Call audio helper (with inline failure reason, **Open Developer options**, and **Re-pair** dialogs), Gemini API key, and Battery optimization exemption. Collapses into a single status bar once ready.
-   - **Place a call:** Phone number input, AI Call Goal box + quick presets, **AI Call**, **Manual Call**, and **Test AI on mic & speaker**.
-   - **Auto-answer switch:** Quick toggle for incoming AI call handling.
-2. **In-Call Screen (`InCallActivity`)**
-   - Shows caller number, call timer, Gemini Live & audio status banner, and scrolling **live transcript bubbles**.
+1. **Call Tab (Home)**
+   - **Phone Readiness checklist:** Guides through Default phone app, Call audio helper (with inline failure reason, **Open Developer options**, and **Re-pair** dialogs), Gemini API key, and Battery optimization exemption. Collapses into a single ready bar once all 4 pass.
+   - **Launch a Call composer:** Phone number pill + **`Contacts`** button, AI Call Goal box + quick presets, **Start AI Call**, **Manual Dial**, and **Voice Studio**.
+   - **AI Receptionist toggle:** Quick ON/OFF switch for automatic incoming AI call handling (shows grounded doc count when active).
+2. **Contacts & Call History (`ContactsActivity`)**
+   - Filter between **`All`**, **`Starred`**, and **`Call History`** (merges Android's `READ_CALL_LOG` with GoCall.AI's SQLite calls, tags AI calls, highlights missed/declined entries, and includes a fallback banner if `READ_CALL_LOG` isn't granted).
+   - Search instantaneously by name or phone digits, tap a row to select it into the dialer composer, or tap **`AI Call`** (inline goal dialog + presets) / **`Call`** right on any row.
+3. **Studio Tab (In-App Voice Studio)**
+   - Always-dark testing stage with live pulsing orb (`VoicePulseView`), dual **Mic Input / AI Voice** RMS level meters, call timer, **Mute Mic**, **Speaker / Earpiece**, and **Rec: ON/OFF** toggles.
+   - Simulate **Inbound Receptionist** or **Outbound AI Call**, switch **Voice** and **Starting Language** inline, inspect live transcript bubbles & saved tool output (`take_message` / `save_call_summary`), or send silent typed test turns.
+4. **In-Call Screen (`InCallActivity`)**
+   - Always-dark Midnight Studio call screen with pulsing AI orb, caller number, call timer, live status banner, and scrolling transcript bubbles.
    - **Dual-SIM picker:** Appears automatically when Telecom requires SIM selection, with **Remember as default SIM for future calls**.
    - Incoming ringing actions: **Answer with AI**, **Answer (You)**, **Decline**.
    - Active call actions: **Hand to AI / Take over**, **Hold / Resume**, **DTMF Keypad**, **End call**.
-3. **History Tab & Call Details (`CallDetailActivity`)**
-   - Filter between **All calls**, **AI calls**, and **Messages**.
-   - View saved AI outcomes/messages (caller name, reason, callback number, urgency), full transcript, and Telecom/AI event log.
-4. **Settings Tab**
-   - **Gemini Live AI:** API key, model (`gemini-3.8-live`, `gemini-live-1`, `gemini-2.5-flash-native-audio-preview-09-2025`, or custom), voice (`Kore`, `Puck`, `Charon`, `Fenrir`, `Aoede`), max call duration (`1–30` min).
-   - **Incoming AI Receptionist:** Auto-answer toggle, answer delay (`0–15s`), your name, notes AI may share with callers, optional outbound opening line, and **Calling SIM (Dual-SIM)** selector.
-   - **Embedded REST API Backend:** Enable/disable server, allow LAN access (`0.0.0.0`), port, API key copy/rotate, and restart call-audio helper.
+5. **Logs Tab & Call Details (`CallDetailActivity`)**
+   - Filter between **`All`**, **`AI calls`**, **`Messages`**, and **`Recordings`**.
+   - Inline WAV audio player (Play/Pause, seek bar, live timer, file size, transcript link, delete), saved AI outcomes/messages, full transcript bubbles, and Telecom/AI event log.
+6. **Config Tab (Settings)**
+   - **Voice AI Engine:** Gemini API key, model (`gemini-3.8-live`, `gemini-live-1`, `gemini-2.5-flash-native-audio-preview-09-2025`, or custom), voice (`Kore`, `Puck`, `Charon`, `Fenrir`, `Aoede`), max call duration (`1–30` min).
+   - **Receptionist & SIM:** Auto-answer toggle, answer delay (`0–15s`), your name, notes AI may share, optional outbound opening line, and **Calling SIM (Dual-SIM)** selector.
+   - **Language & Code-Switching:** 16 starting language options (default `Auto-Detect`) with real-time dynamic code-switching (including Hinglish).
+   - **Call Recording:** Two-way WAV recording ON/OFF toggle, live count & disk usage, and **Open recordings** shortcut.
+   - **Business Knowledge Base:** Upload `.pdf`, `.docx`, `.txt`, `.md`, `.csv`, or `.json` files straight into zero-latency in-memory ground context (`60,000`-token budget bar, per-doc enable/pause switch, preview, delete, and **Web UI** shortcut).
+   - **Embedded REST API Server:** Enable/disable server, allow LAN access (`0.0.0.0`), port, API key copy/rotate, and restart call-audio helper.
 
 ---
 
@@ -241,6 +250,7 @@ app/src/main/kotlin/com/callmind/ai/
 ├── audio/
 │   ├── CallAudioBridge.kt           # App-to-shell audio lifecycle & status checks
 │   ├── CallAudioEngine.kt           # Shell-UID VOICE_DOWNLINK + TYPE_TELEPHONY audio loop
+│   ├── CallRecorder.kt              # Two-way 16 kHz mono WAV call recorder & mixer
 │   └── MediaStream.kt               # PCM frame constants & control messages
 ├── backend/
 │   ├── CallDatabase.kt              # Embedded SQLite schema (calls, events, transcripts, messages, knowledge_docs)
@@ -264,13 +274,24 @@ app/src/main/kotlin/com/callmind/ai/
 │   ├── CallCommandController.kt     # TelecomManager, Dual-SIM & audio-processing control
 │   ├── CallMindInCallService.kt     # Default-dialer InCallService integration
 │   ├── CallRegistry.kt              # Active/pending call registry
-│   └── CallStateMapper.kt           # Telecom state mapping
+│   ├── CallStateMapper.kt           # Telecom state mapping
+│   └── PhoneContacts.kt             # On-device contacts & merged call history reader
 └── ui/
-    ├── CallDetailActivity.kt        # Saved message, transcript & event timeline view
-    ├── InCallActivity.kt            # Ringing/active/test call screen, SIM picker & live transcript
-    ├── MainActivity.kt              # Call & AI, History, and Settings tabs
-    └── TranscriptRenderer.kt        # Chat bubble transcript renderer
+    ├── CallAudioPlayer.kt           # Single-instance WAV playback controller
+    ├── CallDetailActivity.kt        # Recording player, saved message, transcript & events
+    ├── ContactsActivity.kt          # All / Starred / Call History browser with AI & manual call
+    ├── GoCallSplashView.kt          # 4-second native 60/120 FPS GoCall logo launch animation
+    ├── InCallActivity.kt            # Ringing/active call screen, SIM picker & live transcript
+    ├── MainActivity.kt              # Call, Studio, Logs, and Config tabs
+    ├── TranscriptRenderer.kt        # Chat bubble transcript renderer (light & dark)
+    └── VoicePulseView.kt            # Live harmonic waveform & RMS-reactive orb view
 ```
+
+### Exported Loading Animation Assets (`assets/loading-animation/`)
+- `gocall_loading_1080p_60fps.mp4` — `1920×1080`, `60 FPS`, `4.000s`, H.264 on pure `#FFFFFF` white
+- `gocall_loading_transparent.webm` — `1920×1080`, `60 FPS`, VP9 with real alpha transparency (`alpha_mode=1`)
+- `gocall_loading_preview.gif` — `720×405`, `30 FPS`, looping preview GIF
+- `gocall_loading_lottie.json` — Lottie v5.7.4 JSON embedding lossless RGBA PNG logo layers
 
 ---
 
@@ -293,7 +314,7 @@ gradle testDebugUnitTest assembleDebug
 ```
 
 - Output APK: `app/build/outputs/apk/debug/app-debug.apk`
-- Unit tests (`app/src/test/kotlin/com/callmind/ai/CallMindCoreTest.kt`): covers PCM resampling, Gemini Live setup payloads, prompt construction, RFC 6455 WebSocket handshake/framing, and call state mapping.
+- Unit tests (`app/src/test/kotlin/com/callmind/ai/CallMindCoreTest.kt`, **17 tests passing**): covers PCM resampling, Gemini Live setup payloads, prompt construction (including knowledge base grounding & multilingual adaptation), RFC 6455 WebSocket handshake/framing, call state mapping, two-way WAV recording & mix clamping, `.txt`/`.md`/`.csv`/`.json`/`.docx`/`.pdf` document extraction, RMS level metering, and contacts/call-history merging & filtering.
 
 ---
 

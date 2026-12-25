@@ -5,6 +5,7 @@ import com.callmind.ai.agent.LocalMicAudioIo
 import com.callmind.ai.agent.PcmResampler
 import com.callmind.ai.audio.CallRecorder
 import com.callmind.ai.backend.AppSettings
+import com.callmind.ai.backend.CallRecord
 import com.callmind.ai.backend.EmbeddedWebSocket
 import com.callmind.ai.backend.KnowledgeDoc
 import com.callmind.ai.backend.KnowledgeExtractor
@@ -352,5 +353,60 @@ class CallMindCoreTest {
         assertEquals(1, PhoneContacts.filter(contacts, "", starredOnly = true).size)
         assertEquals("Rohan Sharma", PhoneContacts.filter(contacts, "rohan").single().name)
         assertEquals("Mom", PhoneContacts.filter(contacts, "11111").single().name)
+    }
+
+    @Test
+    fun phoneContactsMergesAndFiltersCallHistory() {
+        val contacts = listOf(
+            PhoneContacts.ContactEntry("1", "Mom", "+91 98765 11111", "+919876511111", "Mobile", starred = true),
+        )
+        val sys = listOf(
+            PhoneContacts.RecentCallEntry(
+                key = "sys_1",
+                name = "Mom",
+                number = "+919876511111",
+                normalizedNumber = "+919876511111",
+                callType = "outgoing",
+                timestampMs = 1_766_640_000_000L,
+                durationSec = 75L,
+            ),
+        )
+        val app = listOf(
+            CallRecord(
+                id = "c1",
+                remoteNumber = "9876511111",
+                direction = "outgoing",
+                state = "disconnected",
+                mode = "ai",
+                createdAt = "2025-12-25T05:20:10Z",
+                updatedAt = "2025-12-25T05:21:25Z",
+            ),
+            CallRecord(
+                id = "c2",
+                remoteNumber = "+919999900000",
+                direction = "incoming",
+                state = "disconnected",
+                mode = "manual",
+                disconnectCause = "missed",
+                createdAt = "2025-12-25T05:30:00Z",
+                updatedAt = "2025-12-25T05:30:00Z",
+            ),
+            CallRecord(
+                id = "t1",
+                remoteNumber = "Voice Studio (Inbound)",
+                direction = "test",
+                state = "disconnected",
+                mode = "ai",
+                createdAt = "2025-12-25T05:35:00Z",
+                updatedAt = "2025-12-25T05:35:00Z",
+            ),
+        )
+        val merged = PhoneContacts.mergeRecents(sys, app, contacts)
+        assertEquals(2, merged.size) // test call excluded; sys_1 deduplicated with c1
+        assertEquals("missed", merged[0].callType)
+        assertEquals(true, merged[1].isAiCall)
+        assertEquals(1, PhoneContacts.filterRecents(merged, "mom").size)
+        assertEquals("1m 15s", PhoneContacts.formatCallDuration(75L))
+        assertEquals("", PhoneContacts.formatCallDuration(0L))
     }
 }

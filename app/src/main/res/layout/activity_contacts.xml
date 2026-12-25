@@ -145,22 +145,74 @@
             android:layout_marginStart="8dp"
             android:background="@drawable/bg_chip"
             android:fontFamily="sans-serif-medium"
-            android:paddingStart="16dp"
+            android:paddingStart="14dp"
             android:paddingTop="7dp"
-            android:paddingEnd="16dp"
+            android:paddingEnd="14dp"
             android:paddingBottom="7dp"
             android:text="Starred"
             android:textColor="@color/ink"
             android:textSize="12sp" />
 
         <TextView
+            android:id="@+id/contactsFilterRecents"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_chip"
+            android:fontFamily="sans-serif-medium"
+            android:paddingStart="14dp"
+            android:paddingTop="7dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="7dp"
+            android:text="Call History"
+            android:textColor="@color/ink"
+            android:textSize="12sp" />
+
+        <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:gravity="end"
-            android:text="Tap row to select"
+            android:maxLines="1"
+            android:text="Tap to select"
             android:textColor="@color/muted"
+            android:textSize="10sp" />
+    </LinearLayout>
+
+    <!-- Optional Call Log Permission Banner (shown in Call History if READ_CALL_LOG not granted) -->
+    <LinearLayout
+        android:id="@+id/contactsCallLogBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_panel"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="9dp"
+        android:visibility="gone">
+
+        <TextView
+            style="@style/Cm.Muted"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="10dp"
+            android:layout_weight="1"
+            android:text="Showing GoCall.AI history. Allow Call Log for all phone calls."
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/contactsGrantCallLogButton"
+            style="@style/Cm.Button"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:minHeight="32dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="Allow"
             android:textSize="11sp" />
     </LinearLayout>
 
