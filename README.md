@@ -161,11 +161,41 @@ flowchart TB
     ENGINE <-->|"Token auth PCM WS - 127.0.0.1:47822"| WS
     WS --> REC
     WS --> GEMINI
+
+    classDef netNode fill:#F59E0B,stroke:#B45309,color:#FFFFFF,stroke-width:1.5px
+    classDef uiNode fill:#0284C7,stroke:#0369A1,color:#FFFFFF,stroke-width:1.5px
+    classDef tctrlNode fill:#7C3AED,stroke:#5B21B6,color:#FFFFFF,stroke-width:1.5px
+    classDef backendNode fill:#059669,stroke:#047857,color:#FFFFFF,stroke-width:1.5px
+    classDef secNode fill:#0F172A,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef agentNode fill:#0891B2,stroke:#0E7490,color:#FFFFFF,stroke-width:1.5px
+    classDef bootNode fill:#EA580C,stroke:#C2410C,color:#FFFFFF,stroke-width:1.5px
+    classDef shellNode fill:#E11D48,stroke:#BE123C,color:#FFFFFF,stroke-width:1.5px
+    classDef cloudNode fill:#4F46E5,stroke:#312E81,color:#FFFFFF,stroke-width:2.5px
+
+    class SIM,TELECOM,ADBD,HAL netNode
+    class MAIN,CONTACTS,INCALL,DETAIL,NOTIF,ACTION,SPLASH uiNode
+    class INCALLSVC,REG,CMD,HIDDEN tctrlNode
+    class ORCH,DB,KB,REC,WS backendNode
+    class STORE,SEC secNode
+    class PROMPT,GEMINI,RESAMP,MIC agentNode
+    class PAIR,LAUNCH,SCLIENT,BRIDGE bootNode
+    class SMAIN,SRUN,ENGINE shellNode
+    class CLOUD cloudNode
+
+    style NET fill:#FEF3C7,stroke:#D97706,stroke-width:2px,color:#78350F
+    style APP fill:#EEF2FF,stroke:#4F46E5,stroke-width:2.5px,color:#1E1B4B
+    style UI fill:#E0F2FE,stroke:#0284C7,stroke-width:1.5px,color:#0C4A6E
+    style TCTRL fill:#F3E8FF,stroke:#7C3AED,stroke-width:1.5px,color:#3B0764
+    style BACKEND fill:#ECFDF5,stroke:#059669,stroke-width:1.5px,color:#064E3B
+    style AGENT fill:#ECFEFF,stroke:#0891B2,stroke-width:1.5px,color:#164E63
+    style BOOT fill:#FFF7ED,stroke:#EA580C,stroke-width:1.5px,color:#7C2D12
+    style SHELL fill:#FFF1F2,stroke:#E11D48,stroke-width:2px,color:#881337
 ```
 
 ### Live AI Call Sequence (Incoming, Outbound & Barge-In)
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': { 'actorBkg': '#4F46E5', 'actorTextColor': '#FFFFFF', 'actorBorder': '#312E81', 'signalColor': '#0891B2', 'signalTextColor': '#0F172A', 'labelBoxBkgColor': '#EEF2FF', 'labelBoxBorderColor': '#4F46E5', 'labelTextColor': '#1E1B4B', 'loopTextColor': '#065F46', 'noteBkgColor': '#FEF3C7', 'noteTextColor': '#78350F', 'noteBorderColor': '#D97706', 'activationBkgColor': '#CFFAFE', 'activationBorderColor': '#0891B2', 'sequenceNumberColor': '#FFFFFF' }}}%%
 sequenceDiagram
     autonumber
     actor Caller as Caller on SIM
