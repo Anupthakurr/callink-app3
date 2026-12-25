@@ -56,20 +56,150 @@ GoCall.AI turns an Android phone's SIM card into an autonomous AI calling assist
 
 Everything runs inside one Android app process (`com.callmind.ai`) alongside its self-bootstrapped shell-UID audio helper (`callmind_shell`):
 
-```text
-  Mobile Network (SIM 1 / SIM 2)
-          │
-          ├── Call control (Telecom / CallMindInCallService)
-          │         └──▶ CallMindBackend (Foreground Service + SQLite + Orchestrator)
-          │                   │
-          │                   ├──▶ GeminiLiveCallAgent ◀──WSS──▶ Gemini Live API
-          │                   │         (24 kHz → 16 kHz PCM, barge-in, tools)
-          │                   │
-          │                   └──▶ EmbeddedHttpServer (loopback only)
-          │                             └── ws://127.0.0.1:47822/v1/device-media
-          │                                       ▲
-          └── Call audio (VOICE_DOWNLINK / TELEPHONY TX)
-                    └──▶ CallAudioEngine (shell UID 2000 via Wireless debugging)
+```mermaid
+flowchart TB
+    subgraph NET["Cellular Network and Android OS"]
+        SIM["SIM 1 and SIM 2 Carrier Voice"]
+        TELECOM["Android Telecom Framework"]
+        ADBD["On-Device Wireless Debugging adbd TLS"]
+        HAL["Audio HAL - VOICE_DOWNLINK and TYPE_TELEPHONY"]
+    end
+
+    subgraph APP["GoCall.AI App Process - com.callmind.ai"]
+        subgraph UI["UI and Notification Layer"]
+            MAIN["MainActivity - Call, Studio, Logs, Config"]
+            CONTACTS["ContactsActivity - All, Starred, History, Manual Spam"]
+            INCALL["InCallActivity - Dark Screen, SIM Picker, Live Transcript"]
+            DETAIL["CallDetailActivity - WAV Player and Events"]
+            NOTIF["CallNotificationManager - CallStyle and fullScreenIntent"]
+            ACTION["CallNotificationActionReceiver - Decline and Hang up"]
+            SPLASH["GoCallSplashView - 4s Animated Logo"]
+        end
+
+        subgraph TCTRL["Telecom Control Layer"]
+            INCALLSVC["CallMindInCallService - Default Dialer"]
+            REG["CallRegistry - Newest-Live Primary Selector"]
+            CMD["CallCommandController - Dial, Answer, Hold, DTMF"]
+            HIDDEN["HiddenApiBypass - enter/exitBackgroundAudioProcessing"]
+        end
+
+        subgraph BACKEND["Embedded Backend - LocalBackendService"]
+            ORCH["CallMindBackend - Foreground Service Orchestrator"]
+            DB[("SQLite callmind.db - Calls, Events, Transcripts, Messages, Docs")]
+            KB["KnowledgeExtractor - PDF, DOCX, TXT, MD, CSV, JSON in RAM"]
+            REC["CallRecorder - Two-Way 16 kHz Mono WAV Mixer"]
+            WS["EmbeddedHttpServer - Loopback Only 127.0.0.1:47822"]
+            STORE["SettingsStore and KeystoreCrypto - AES-256-GCM"]
+            SEC["AppSecurity - Integrity, Cert Pin, Anti-Debug and Hook Check"]
+        end
+
+        subgraph AGENT["AI Voice Pipeline"]
+            PROMPT["PromptBuilder - Multilingual and Grounded Context"]
+            GEMINI["GeminiLiveCallAgent - Tools, Barge-In, Transcripts"]
+            RESAMP["PcmResampler - Streaming 24 kHz to 16 kHz"]
+            MIC["LocalMicAudioIo - Voice Studio Mic and Speaker"]
+        end
+
+        subgraph BOOT["Wireless ADB Bootstrap"]
+            PAIR["PairingService - 6-Digit TLS Pairing Code"]
+            LAUNCH["ShellLauncher - NsdManager TLS, pidof, setsid"]
+            SCLIENT["ShellClient - Loopback Control 127.0.0.1:47821"]
+            BRIDGE["CallAudioBridge - Shell Audio Lifecycle"]
+        end
+    end
+
+    subgraph SHELL["Detached Helper Process - callmind_shell uid=2000"]
+        SMAIN["ShellServerMain - Loopback JSON Control Socket"]
+        SRUN["ShellRuntime - Synthetic com.android.shell Context"]
+        ENGINE["CallAudioEngine - AudioRecord and AudioTrack"]
+    end
+
+    CLOUD["Google Gemini Live API - BidiGenerateContent WSS"]
+
+    SIM <--> TELECOM
+    SIM <--> HAL
+    TELECOM <-->|"InCallService bind and state"| INCALLSVC
+    INCALLSVC --> REG
+    INCALLSVC --> NOTIF
+    INCALLSVC --> ORCH
+    NOTIF --> INCALL
+    NOTIF --> ACTION
+    ACTION --> ORCH
+
+    MAIN --> ORCH
+    MAIN --> CONTACTS
+    MAIN --> DETAIL
+    MAIN --> SPLASH
+    CONTACTS --> ORCH
+    INCALL --> ORCH
+    ORCH --> CMD
+    CMD -->|"Reflection"| HIDDEN
+    HIDDEN -->|"Mute handset mic and speaker"| TELECOM
+    CMD -->|"placeCall, answer, disconnect"| TELECOM
+
+    ORCH <--> DB
+    ORCH --> KB
+    KB -->|"0 ms RAM lookup"| PROMPT
+    STORE <--> ORCH
+    SEC -->|"Startup check"| ORCH
+    PROMPT --> GEMINI
+    GEMINI <-->|"WSS TLS"| CLOUD
+    GEMINI --> RESAMP
+    RESAMP -->|"20 ms PCM frames"| WS
+    RESAMP --> REC
+    REC --> DB
+    MIC <-->|"No-SIM Voice Studio"| GEMINI
+
+    PAIR -->|"Pair once"| ADBD
+    LAUNCH -->|"Discover and launch app_process"| ADBD
+    ADBD -->|"Spawns uid=2000"| SMAIN
+    BRIDGE --> SCLIENT
+    SCLIENT <-->|"Token auth JSON - 127.0.0.1:47821"| SMAIN
+    SMAIN --> SRUN
+    SMAIN --> ENGINE
+    HAL <-->|"VOICE_DOWNLINK and TYPE_TELEPHONY"| ENGINE
+    ENGINE <-->|"Token auth PCM WS - 127.0.0.1:47822"| WS
+    WS --> REC
+    WS --> GEMINI
+```
+
+### Live AI Call Sequence (Incoming, Outbound & Barge-In)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Caller as Caller on SIM
+    participant Telecom as Android Telecom
+    participant InCall as CallMindInCallService
+    participant Notif as CallStyle Notification
+    participant Backend as CallMindBackend
+    participant Shell as callmind_shell uid=2000
+    participant Gemini as Gemini Live WSS
+
+    Caller->>Telecom: Incoming or answered call
+    Telecom->>InCall: onCallAdded and state RINGING
+    InCall->>Notif: Post CallStyle with fullScreenIntent
+    InCall->>Backend: onCallAdded - log call to SQLite
+    Note over Notif,Backend: User taps AI Answer or auto-answer timer fires
+    Backend->>Telecom: answer call and enterBackgroundAudioProcessing
+    Telecom-->>InCall: state AUDIO_PROCESSING - handset stays silent
+    Backend->>Gemini: Connect WSS with grounded KB and language prompt
+    Backend->>Shell: Start stream via 127.0.0.1:47821 with token
+    Shell->>Backend: Attach PCM WebSocket 127.0.0.1:47822
+    Gemini-->>Backend: setupComplete
+    loop Every 20 ms - 16 kHz mono s16le PCM
+        Caller->>Shell: Voice captured from VOICE_DOWNLINK
+        Shell->>Backend: Forward 640-byte PCM frame
+        Backend->>Gemini: Stream caller audio and record WAV
+        Gemini-->>Backend: AI speech 24 kHz PCM
+        Backend->>Shell: Resampled 16 kHz PCM and record WAV
+        Shell->>Caller: Inject speech into TYPE_TELEPHONY
+    end
+    Note over Backend,Gemini: Caller interrupts - flush playback queue immediately
+    Gemini-->>Backend: save_call_summary or take_message then end_call
+    Backend->>Telecom: disconnect call
+    Telecom->>InCall: onCallRemoved or onUnbind
+    InCall->>Backend: Clear CallRegistry, stop shell audio, save WAV
 ```
 
 ### How Call Audio Routing Works
