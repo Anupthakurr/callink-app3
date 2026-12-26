@@ -1,11 +1,17 @@
 package com.callmind.ai.audio
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.util.Log
 import com.callmind.ai.backend.CallMindBackend
 import com.callmind.ai.shell.ShellClient
 import com.callmind.ai.shell.ShellLauncher
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * App side of call audio: directs the shell-UID audio server to stream a call to the
@@ -16,17 +22,57 @@ object CallAudioBridge {
 
     enum class Status { SETUP_REQUIRED, STOPPED, READY }
 
-    private val worker = Executors.newSingleThreadExecutor { Thread(it, "callaudio-bridge") }
+    private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "callaudio-bridge") }
+    private val wifiWatcherRegistered = AtomicBoolean(false)
 
     @Volatile
     private var appContext: Context? = null
 
+    @Volatile
+    var onStatusChanged: ((Status, ShellLauncher.Result?) -> Unit)? = null
+
     fun initialize(context: Context) {
-        appContext = context.applicationContext
+        val ctx = context.applicationContext
+        appContext = ctx
+        registerWifiAutoRestart(ctx)
         worker.execute {
-            if (ShellLauncher.isPaired(context.applicationContext)) {
-                ShellLauncher.ensureRunning(context.applicationContext)
+            if (ShellLauncher.isPaired(ctx)) {
+                val res = ShellLauncher.ensureRunning(ctx)
+                onStatusChanged?.invoke(status(ctx), res)
             }
+        }
+    }
+
+    /**
+     * Automatically restarts `callmind_shell` whenever Wi-Fi connects (e.g. after Android
+     * stops Wireless debugging and kills its cgroup children on Wi-Fi disconnect).
+     */
+    private fun registerWifiAutoRestart(context: Context) {
+        if (!wifiWatcherRegistered.compareAndSet(false, true)) return
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .build()
+        runCatching {
+            cm.registerNetworkCallback(
+                request,
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        worker.schedule({
+                            if (!ShellLauncher.isPaired(context)) return@schedule
+                            val current = status(context)
+                            if (current == Status.STOPPED) {
+                                Log.i(TAG, "Wi-Fi available; auto-restarting call-audio helper")
+                                val res = ShellLauncher.ensureRunning(context)
+                                onStatusChanged?.invoke(status(context), res)
+                            }
+                        }, 1_500L, TimeUnit.MILLISECONDS)
+                    }
+                },
+            )
+        }.onFailure {
+            wifiWatcherRegistered.set(false)
+            Log.w(TAG, "could not register Wi-Fi auto-restart callback", it)
         }
     }
 

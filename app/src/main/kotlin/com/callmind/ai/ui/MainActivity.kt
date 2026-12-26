@@ -1356,10 +1356,10 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             audioStatus == CallAudioBridge.Status.READY -> "Ready. AI talks silently on SIM calls." to null
             audioStatus == CallAudioBridge.Status.SETUP_REQUIRED -> "One-time Wireless debugging pairing (no PC)." to "Set up"
             else -> when (val res = audioLaunchResult) {
-                ShellLauncher.Result.NeedsWifi -> "Stopped. Connect to Wi-Fi once to start it." to "Start"
-                ShellLauncher.Result.WirelessDebuggingOff -> "Wireless debugging is off. Turn it on to start." to "Start"
+                ShellLauncher.Result.NeedsWifi -> "Stopped (Wireless debugging reset). Connect Wi-Fi once — auto-restarts." to "Start"
+                ShellLauncher.Result.WirelessDebuggingOff -> "Wireless debugging is off. Turn it on to auto-restart." to "Start"
                 is ShellLauncher.Result.Failed -> "Start failed: ${res.reason}" to "Start"
-                else -> "Paired, currently stopped." to "Start"
+                else -> "Stopped (Wireless debugging reset). Connect Wi-Fi once to restart." to "Start"
             }
         }
         stepAudio.render(audioReady, aText, aAction)

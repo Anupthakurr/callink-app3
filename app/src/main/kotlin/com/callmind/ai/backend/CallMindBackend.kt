@@ -95,6 +95,7 @@ object CallMindBackend {
         KnowledgeExtractor.initPdfBox(context.applicationContext)
         reloadKnowledgeCache()
         startInternalMediaServer()
+        CallAudioBridge.onStatusChanged = { _, _ -> notifyListeners() }
         CallAudioBridge.initialize(context.applicationContext)
     }
 

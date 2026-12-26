@@ -475,7 +475,7 @@ gradle testDebugUnitTest assembleDebug
 ```
 
 - Output APK: `app/build/outputs/apk/debug/app-debug.apk`
-- Unit tests (`app/src/test/kotlin/com/callmind/ai/CallMindCoreTest.kt`, **21 tests passing**): covers PCM resampling, Gemini Live setup payloads, prompt construction (including knowledge base grounding & multilingual adaptation), RFC 6455 WebSocket handshake/framing, call state mapping, two-way WAV recording & mix clamping, `.txt`/`.md`/`.csv`/`.json`/`.docx`/`.pdf` document extraction, RMS level metering, contacts/call-history merging & filtering, anti-tamper/integrity security checks, manual spam list filtering, incoming-call `CallStyle` notification selection, and live-call registry priority.
+- Unit tests (`app/src/test/kotlin/com/callmind/ai/CallMindCoreTest.kt`, **22 tests passing**): covers PCM resampling, Gemini Live setup payloads, prompt construction (including knowledge base grounding & multilingual adaptation), RFC 6455 WebSocket handshake/framing, call state mapping, two-way WAV recording & mix clamping, `.txt`/`.md`/`.csv`/`.json`/`.docx`/`.pdf` document extraction, RMS level metering, contacts/call-history merging & filtering, anti-tamper/integrity security checks, manual spam list filtering, incoming-call `CallStyle` notification selection, live-call registry priority, and transient network reconnect eligibility.
 
 ---
 

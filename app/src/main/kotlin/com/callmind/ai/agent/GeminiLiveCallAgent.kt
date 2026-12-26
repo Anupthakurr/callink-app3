@@ -74,15 +74,16 @@ class GeminiLiveCallAgent(private val options: Options) {
 
     private var maxDurationTask: ScheduledFuture<*>? = null
     private var hangupTask: ScheduledFuture<*>? = null
+    private var reconnectTask: ScheduledFuture<*>? = null
     private var lastResamplerRate = 24_000
+
+    @Volatile
+    private var reconnectAttempts = 0
 
     fun start() {
         if (closed.get()) return
         options.onStatus("connecting", null)
-        val request = Request.Builder()
-            .url(GeminiLiveProtocol.buildWsUrl(options.apiKey))
-            .build()
-        socket = client.newWebSocket(request, listener)
+        openSocket()
         maxDurationTask = scheduler.schedule({
             if (!closed.get()) {
                 Log.i(TAG, "max call duration reached for ${options.callId}")
@@ -90,6 +91,14 @@ class GeminiLiveCallAgent(private val options: Options) {
                 stop()
             }
         }, options.maxDurationMinutes.toLong().coerceIn(1L, 30L), TimeUnit.MINUTES)
+    }
+
+    private fun openSocket() {
+        if (closed.get()) return
+        val request = Request.Builder()
+            .url(GeminiLiveProtocol.buildWsUrl(options.apiKey))
+            .build()
+        socket = client.newWebSocket(request, listener)
     }
 
     /** Marks the phone/mic audio path as active; triggers initial AI greeting once Gemini setup is complete. */
@@ -123,6 +132,7 @@ class GeminiLiveCallAgent(private val options: Options) {
         if (!closed.compareAndSet(false, true)) return
         maxDurationTask?.cancel(false)
         hangupTask?.cancel(false)
+        reconnectTask?.cancel(false)
         runCatching { socket?.close(1000, "call_ended") }
         socket = null
         scheduler.shutdownNow()
@@ -150,8 +160,15 @@ class GeminiLiveCallAgent(private val options: Options) {
 
         if (root.has("setupComplete")) {
             setupReady.set(true)
-            Log.i(TAG, "Gemini Live setupComplete for ${options.callId}")
-            maybeGreet()
+            val recovered = reconnectAttempts > 0
+            reconnectAttempts = 0
+            Log.i(TAG, "Gemini Live setupComplete for ${options.callId} (recovered=$recovered)")
+            if (recovered) {
+                options.onStatus("live", null)
+                resumeAfterReconnect()
+            } else {
+                maybeGreet()
+            }
             return
         }
 
@@ -305,6 +322,7 @@ class GeminiLiveCallAgent(private val options: Options) {
         Log.e(TAG, "agent ${options.callId} failed: $message")
         maxDurationTask?.cancel(false)
         hangupTask?.cancel(false)
+        reconnectTask?.cancel(false)
         runCatching { socket?.close(1011, "error") }
         socket = null
         scheduler.shutdownNow()
@@ -313,8 +331,43 @@ class GeminiLiveCallAgent(private val options: Options) {
         client.dispatcher.executorService.shutdown()
     }
 
+    private fun tryReconnect(wsCode: Int?, reason: String): Boolean {
+        if (closed.get() || hangupRequested.get()) return false
+        if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) return false
+        if (!shouldRetryDisconnect(wsCode, reason)) return false
+
+        val attempt = ++reconnectAttempts
+        val delayMs = RECONNECT_DELAYS_MS[(attempt - 1).coerceAtMost(RECONNECT_DELAYS_MS.lastIndex)]
+        setupReady.set(false)
+        synchronized(outBuffer) { outBuffer.reset() }
+        runCatching { socket?.cancel() }
+        socket = null
+        Log.w(TAG, "transient Gemini drop for ${options.callId} ($reason); retry $attempt/$MAX_RECONNECT_ATTEMPTS in ${delayMs}ms")
+        options.onStatus("reconnecting", "Network changed — reconnecting AI ($attempt/$MAX_RECONNECT_ATTEMPTS)...")
+        reconnectTask = scheduler.schedule({
+            if (!closed.get() && !hangupRequested.get()) openSocket()
+        }, delayMs, TimeUnit.MILLISECONDS)
+        return true
+    }
+
+    private fun resumeAfterReconnect() {
+        val recent = snapshotTranscript().takeLast(6)
+        if (recent.isEmpty()) {
+            maybeGreet()
+            return
+        }
+        val summary = recent.joinToString(" | ") { "${it.role}: ${it.text}" }
+        val resumePrompt = "[Connection briefly switched networks and is restored. Continue the call naturally without repeating your greeting. Recent lines: $summary]"
+        scheduler.schedule({
+            if (!closed.get() && setupReady.get()) {
+                socket?.send(GeminiLiveProtocol.buildClientTextTurn(resumePrompt))
+            }
+        }, 120L, TimeUnit.MILLISECONDS)
+    }
+
     private val listener = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (webSocket !== socket || closed.get()) return
             Log.i(TAG, "Gemini Live socket opened for ${options.callId}")
             val setup = GeminiLiveProtocol.buildSetupMessage(
                 model = options.model,
@@ -326,28 +379,39 @@ class GeminiLiveCallAgent(private val options: Options) {
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
+            if (webSocket !== socket) return
             handleServerText(text)
         }
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+            if (webSocket !== socket) return
             handleServerText(bytes.utf8())
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            val code = response?.code?.let { " (HTTP $it)" }.orEmpty()
-            fail("${t.message ?: t.javaClass.simpleName}$code")
+            if (webSocket !== socket || closed.get()) return
+            val httpCode = response?.code
+            val suffix = httpCode?.let { " (HTTP $it)" }.orEmpty()
+            val message = "${t.message ?: t.javaClass.simpleName}$suffix"
+            if (!tryReconnect(httpCode, message)) {
+                fail(message)
+            }
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-            if (!closed.get() && code != 1000) {
-                fail("Gemini closed ($code): ${reason.ifBlank { "check API key / model name" }}")
+            if (webSocket !== socket || closed.get()) return
+            if (code != 1000) {
+                val msg = "Gemini closed ($code): ${reason.ifBlank { "check API key / model name" }}"
+                if (!tryReconnect(code, msg)) fail(msg)
             } else {
                 stop()
             }
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-            if (!closed.get()) stop()
+            if (webSocket !== socket || closed.get()) return
+            if (code != 1000 && tryReconnect(code, "closed ($code)")) return
+            stop()
         }
     }
 
@@ -356,7 +420,26 @@ class GeminiLiveCallAgent(private val options: Options) {
         return optString(key).trim().takeIf { it.isNotEmpty() }
     }
 
-    private companion object {
-        const val TAG = "GeminiLiveCallAgent"
+    companion object {
+        private const val TAG = "GeminiLiveCallAgent"
+        private const val MAX_RECONNECT_ATTEMPTS = 3
+        private val RECONNECT_DELAYS_MS = longArrayOf(800L, 1_600L, 2_800L)
+
+        internal fun shouldRetryDisconnect(code: Int?, errorMessage: String?): Boolean {
+            if (code == 1000 || code == 1007 || code == 1008 || code == 400 || code == 401 || code == 403 || code == 404) {
+                return false
+            }
+            val msg = errorMessage.orEmpty().lowercase()
+            if (
+                msg.contains("api key") ||
+                msg.contains("unauthorized") ||
+                msg.contains("permission") ||
+                msg.contains("not found") ||
+                msg.contains("invalid argument")
+            ) {
+                return false
+            }
+            return true
+        }
     }
 }

@@ -390,6 +390,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
         aiStatusText.text = when {
             status == "live" -> "Gemini Live connected · audio $audio"
             status == "connecting" -> "Connecting to Gemini Live · audio $audio"
+            status == "reconnecting" -> "Reconnecting AI after network change..."
             status == "waiting" -> "AI ready · waiting for call to answer"
             status == "error" -> "AI error"
             status == "ended" -> "AI session ended"

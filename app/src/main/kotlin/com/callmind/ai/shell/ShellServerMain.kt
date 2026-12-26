@@ -8,6 +8,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.time.Instant
 import kotlin.system.exitProcess
 
 /**
@@ -21,17 +22,21 @@ object ShellServerMain {
     fun main(args: Array<String>) {
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             Log.e(TAG, "uncaught exception on ${thread.name}", throwable)
-            System.err.println("uncaught exception on ${thread.name}: ${throwable.stackTraceToString()}")
+            logLine("uncaught exception on ${thread.name}: ${throwable.stackTraceToString()}")
         }
+        Runtime.getRuntime().addShutdownHook(
+            Thread({ logLine("shutdown hook invoked (pid=${Process.myPid()})") }, "shell-shutdown"),
+        )
 
         val port = args.getOrNull(0)?.toIntOrNull() ?: exitWith("missing port")
         val token = args.getOrNull(1) ?: exitWith("missing token")
         val version = args.getOrNull(2)?.toLongOrNull() ?: 0L
+        logLine("starting uid=${Process.myUid()} pid=${Process.myPid()} port=$port version=$version")
 
         val context = runCatching { ShellRuntime.install() }
             .onFailure {
                 Log.e(TAG, "shell context unavailable", it)
-                System.err.println("shell context warning: ${it.message}")
+                logLine("shell context warning: ${it.message}")
             }
             .getOrNull()
         val engine = CallAudioEngine(context)
@@ -44,6 +49,7 @@ object ShellServerMain {
             exitWith("cannot bind 127.0.0.1:$port: $e")
         }
         Log.i(TAG, "listening on 127.0.0.1:$port uid=${Process.myUid()} version=$version")
+        logLine("listening on 127.0.0.1:$port")
 
         while (true) {
             val socket = server.accept()
@@ -71,27 +77,43 @@ object ShellServerMain {
         val ok = JSONObject().put("ok", true)
         when (request.getString("op")) {
             "ping" -> ok.put("uid", Process.myUid()).put("version", version).put("callId", engine.activeCallId())
-            "start" -> engine.start(
-                CallAudioEngine.Target(
-                    callId = request.getString("callId"),
-                    mediaUrl = request.getString("mediaUrl"),
-                    token = request.getString("mediaToken"),
-                ),
-            )
-            "stop" -> engine.stop(request.optString("callId").takeIf { it.isNotEmpty() })
-            "exit" -> Thread {
-                engine.stop()
-                Thread.sleep(150)
-                exitProcess(0)
-            }.start()
+            "start" -> {
+                val callId = request.getString("callId")
+                logLine("start callId=$callId")
+                engine.start(
+                    CallAudioEngine.Target(
+                        callId = callId,
+                        mediaUrl = request.getString("mediaUrl"),
+                        token = request.getString("mediaToken"),
+                    ),
+                )
+            }
+            "stop" -> {
+                val callId = request.optString("callId").takeIf { it.isNotEmpty() }
+                logLine("stop callId=${callId ?: "all"}")
+                engine.stop(callId)
+            }
+            "exit" -> {
+                logLine("exit requested")
+                Thread {
+                    engine.stop()
+                    Thread.sleep(150)
+                    exitProcess(0)
+                }.start()
+            }
             else -> return JSONObject().put("ok", false).put("error", "unknown op")
         }
         return ok
     }
 
+    private fun logLine(message: String) {
+        System.out.println("${Instant.now()} $message")
+        System.out.flush()
+    }
+
     private fun exitWith(message: String): Nothing {
         Log.e(TAG, message)
-        System.err.println(message)
+        logLine("FATAL: $message")
         exitProcess(1)
     }
 }

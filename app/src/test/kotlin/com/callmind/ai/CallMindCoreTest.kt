@@ -526,4 +526,15 @@ class CallMindCoreTest {
             ),
         )
     }
+
+    @Test
+    fun geminiAgentRetriesOnlyTransientNetworkDrops() {
+        assertTrue(com.callmind.ai.agent.GeminiLiveCallAgent.shouldRetryDisconnect(null, "Software caused connection abort"))
+        assertTrue(com.callmind.ai.agent.GeminiLiveCallAgent.shouldRetryDisconnect(1011, "internal error"))
+        assertTrue(com.callmind.ai.agent.GeminiLiveCallAgent.shouldRetryDisconnect(1006, "abnormal closure"))
+        assertTrue(!com.callmind.ai.agent.GeminiLiveCallAgent.shouldRetryDisconnect(1000, "normal"))
+        assertTrue(!com.callmind.ai.agent.GeminiLiveCallAgent.shouldRetryDisconnect(401, "Unauthorized"))
+        assertTrue(!com.callmind.ai.agent.GeminiLiveCallAgent.shouldRetryDisconnect(1007, "invalid argument"))
+        assertTrue(!com.callmind.ai.agent.GeminiLiveCallAgent.shouldRetryDisconnect(null, "API key not valid"))
+    }
 }
