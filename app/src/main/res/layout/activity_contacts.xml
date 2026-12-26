@@ -10,26 +10,25 @@
     android:paddingEnd="16dp"
     android:paddingBottom="12dp">
 
-    <!-- GoCall.AI Contacts Hero Header -->
+    <!-- Flat Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_hero_card"
-        android:elevation="4dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="16dp">
+        android:paddingTop="4dp"
+        android:paddingBottom="12dp">
 
         <Button
             android:id="@+id/contactsBackButton"
-            style="@style/Cm.Button.InCallGhost"
+            style="@style/Cm.Button"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:minHeight="36dp"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
+            android:layout_height="40dp"
+            android:minHeight="40dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:text="Back"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -39,49 +38,38 @@
             android:orientation="vertical">
 
             <TextView
+                style="@style/Cm.Title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
                 android:text="Contacts"
-                android:textColor="@color/hero_ink"
-                android:textSize="19sp" />
+                android:textSize="22sp" />
 
             <TextView
                 android:id="@+id/contactsCountText"
+                style="@style/Cm.Muted"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="1dp"
+                android:layout_marginTop="2dp"
                 android:text="Loading contacts..."
-                android:textColor="@color/hero_muted"
                 android:textSize="12sp" />
         </LinearLayout>
-
-        <FrameLayout
-            android:layout_width="38dp"
-            android:layout_height="38dp"
-            android:background="@drawable/bg_logo_tile"
-            android:padding="4dp">
-
-            <ImageView
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="GoCall.AI"
-                android:scaleType="fitCenter"
-                android:src="@drawable/gocall_icon_mark" />
-        </FrameLayout>
     </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/line" />
 
     <!-- Search Input -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:layout_marginTop="12dp"
-        android:background="@drawable/bg_panel"
-        android:elevation="2dp"
+        android:background="@drawable/bg_field"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingEnd="10dp">
+        android:paddingStart="12dp"
+        android:paddingEnd="8dp">
 
         <ImageView
             android:layout_width="18dp"
@@ -94,10 +82,10 @@
             android:id="@+id/contactsSearchInput"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:background="@null"
-            android:hint="Search name or phone number..."
+            android:hint="Search name or phone number"
             android:importantForAutofill="no"
             android:inputType="textPersonName"
             android:maxLines="1"
@@ -105,22 +93,22 @@
             android:textColorHint="@color/hint"
             android:textSize="14sp" />
 
-        <TextView
+        <ImageView
             android:id="@+id/contactsClearSearch"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:gravity="center"
-            android:text="×"
-            android:textColor="@color/muted"
-            android:textSize="20sp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:contentDescription="Clear search"
+            android:padding="10dp"
+            android:src="@drawable/ic_close"
+            android:tint="@color/muted"
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- Filter Chips (scrollable so All / Starred / Call History / Spam fit cleanly on every phone) -->
+    <!-- Filter Chips -->
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="12dp"
         android:scrollbars="none">
 
         <LinearLayout
@@ -132,28 +120,26 @@
             <TextView
                 android:id="@+id/contactsFilterAll"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="36dp"
                 android:background="@drawable/bg_chip_selected"
                 android:fontFamily="sans-serif-medium"
-                android:paddingStart="14dp"
-                android:paddingTop="7dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="7dp"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:text="All"
-                android:textColor="@color/hero_ink"
+                android:textColor="@color/accent"
                 android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/contactsFilterStarred"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="36dp"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/bg_chip"
                 android:fontFamily="sans-serif-medium"
-                android:paddingStart="14dp"
-                android:paddingTop="7dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="7dp"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:text="Starred"
                 android:textColor="@color/ink"
                 android:textSize="12sp" />
@@ -161,68 +147,56 @@
             <TextView
                 android:id="@+id/contactsFilterRecents"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="36dp"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/bg_chip"
                 android:fontFamily="sans-serif-medium"
-                android:paddingStart="14dp"
-                android:paddingTop="7dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="7dp"
-                android:text="Call History"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="Call history"
                 android:textColor="@color/ink"
                 android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/contactsFilterSpam"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="36dp"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/bg_chip"
                 android:fontFamily="sans-serif-medium"
-                android:paddingStart="14dp"
-                android:paddingTop="7dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="7dp"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:text="Spam"
                 android:textColor="@color/bad"
                 android:textSize="12sp" />
         </LinearLayout>
     </HorizontalScrollView>
 
-    <!-- Spam Classification Shield Summary (shown on Spam tab) -->
+    <!-- Spam Summary Banner (shown on Spam tab) -->
     <LinearLayout
         android:id="@+id/contactsSpamBanner"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/bg_panel"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_status_tile"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="12dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="10dp"
+        android:padding="12dp"
         android:visibility="gone">
 
-        <FrameLayout
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:background="@drawable/bg_step_icon">
-
-            <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_gravity="center"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_shield"
-                android:tint="@color/bad" />
-        </FrameLayout>
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_shield"
+            android:tint="@color/bad" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="12dp"
             android:layout_marginEnd="8dp"
             android:layout_weight="1"
             android:orientation="vertical">
@@ -232,91 +206,83 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-medium"
-                android:text="On-device Spam Shield"
+                android:text="Spam list"
                 android:textColor="@color/ink"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
 
             <TextView
                 style="@style/Cm.Muted"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Manually marked spam numbers. Stored locally."
-                android:textSize="11sp" />
+                android:layout_marginTop="2dp"
+                android:text="Manually marked numbers, stored on this phone."
+                android:textSize="12sp" />
         </LinearLayout>
 
         <Button
             android:id="@+id/contactsAddSpamButton"
             style="@style/Cm.Button"
             android:layout_width="wrap_content"
-            android:layout_height="34dp"
-            android:minHeight="34dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:text="+ Add"
+            android:layout_height="40dp"
+            android:minHeight="40dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="Add"
             android:textColor="@color/bad"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- Optional Call Log Permission Banner (shown in Call History if READ_CALL_LOG not granted) -->
+    <!-- Optional Call Log Permission Banner (shown in Call history if READ_CALL_LOG not granted) -->
     <LinearLayout
         android:id="@+id/contactsCallLogBanner"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/bg_panel"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_status_tile"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="12dp"
-        android:paddingTop="9dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="9dp"
+        android:padding="12dp"
         android:visibility="gone">
 
         <TextView
             style="@style/Cm.Muted"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
+            android:layout_marginEnd="12dp"
             android:layout_weight="1"
-            android:text="Showing GoCall.AI history. Allow Call Log for all phone calls."
-            android:textSize="11sp" />
+            android:text="Showing GoCall.AI history. Allow call log for all phone calls."
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/contactsGrantCallLogButton"
             style="@style/Cm.Button"
             android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:minHeight="32dp"
+            android:layout_height="40dp"
+            android:minHeight="40dp"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
             android:text="Allow"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- Permission Prompt Card -->
+    <!-- Permission Prompt -->
     <LinearLayout
         android:id="@+id/contactsPermissionCard"
-        style="@style/Cm.Panel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="18dp"
-        android:elevation="2dp"
+        android:layout_marginTop="32dp"
         android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
         android:visibility="gone">
 
-        <FrameLayout
-            android:layout_width="52dp"
-            android:layout_height="52dp"
-            android:background="@drawable/bg_step_icon">
-
-            <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_gravity="center"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_contacts"
-                android:tint="@color/accent" />
-        </FrameLayout>
+        <ImageView
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_contacts"
+            android:tint="@color/accent" />
 
         <TextView
             style="@style/Cm.Heading"
@@ -329,17 +295,17 @@
             style="@style/Cm.Muted"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
             android:gravity="center"
-            android:text="Your contacts stay 100% private on this phone. GoCall.AI only reads them so you can search, select, and call." />
+            android:text="Contacts stay on this phone. GoCall.AI only reads them so you can search, select, and call." />
 
         <Button
             android:id="@+id/contactsGrantButton"
             style="@style/Cm.Button.Ai"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:layout_marginTop="14dp"
-            android:text="Allow Contacts" />
+            android:layout_height="48dp"
+            android:layout_marginTop="16dp"
+            android:text="Allow contacts" />
     </LinearLayout>
 
     <!-- Loading Indicator -->
@@ -347,7 +313,7 @@
         android:id="@+id/contactsLoadingRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="36dp"
+        android:layout_marginTop="32dp"
         android:gravity="center"
         android:orientation="vertical"
         android:visibility="gone">
@@ -376,16 +342,18 @@
         android:text="No matching contacts found."
         android:visibility="gone" />
 
-    <!-- Recycled Contacts List -->
+    <!-- Flat Contacts List -->
     <ListView
         android:id="@+id/contactsListView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:layout_weight="1"
         android:clipToPadding="false"
-        android:divider="@android:color/transparent"
-        android:dividerHeight="8dp"
+        android:divider="@color/line"
+        android:dividerHeight="1dp"
+        android:footerDividersEnabled="false"
+        android:headerDividersEnabled="false"
         android:paddingBottom="12dp"
         android:scrollbars="none" />
 </LinearLayout>

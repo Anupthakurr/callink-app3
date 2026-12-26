@@ -1,40 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- GoCall.AI — Royal Indigo & Electric Cyan (Light) -->
-    <color name="paper">#F2F4FA</color>
+    <!-- GoCall.AI — Neutral Light Theme · Accent #7E22CE -->
+    <color name="paper">#F8F9FA</color>
     <color name="surface">#FFFFFF</color>
-    <color name="surface_tint">#EEF1FB</color>
-    <color name="ink">#0F172A</color>
+    <color name="surface_tint">#F1F3F5</color>
+    <color name="ink">#111827</color>
     <color name="on_ink">#FFFFFF</color>
-    <color name="muted">#64748B</color>
-    <color name="line">#DCE2F0</color>
-    <color name="soft">#E8ECF7</color>
-    <color name="hint">#94A3B8</color>
+    <color name="muted">#5F6672</color>
+    <color name="line">#E2E5E9</color>
+    <color name="soft">#F1F3F5</color>
+    <color name="hint">#8B929E</color>
 
-    <color name="accent">#4F46E5</color>
-    <color name="accent_dark">#3730A3</color>
-    <color name="accent_cyan">#06B6D4</color>
-    <color name="accent_soft">#E9E8FF</color>
+    <color name="accent">#7E22CE</color>
+    <color name="accent_dark">#6B21A8</color>
+    <color name="accent_cyan">#7E22CE</color>
+    <color name="accent_soft">#F3E8FF</color>
+    <color name="on_accent">#FFFFFF</color>
 
-    <color name="live">#10B981</color>
-    <color name="live_text">#047857</color>
-    <color name="live_bg">#E6F9F2</color>
-    <color name="ring">#F59E0B</color>
-    <color name="ring_text">#B45309</color>
-    <color name="ring_bg">#FEF5E4</color>
-    <color name="bad">#F43F5E</color>
-    <color name="bad_bg">#FFEBEF</color>
+    <!-- Semantic only: green for answer/live, amber for pending/warning, red for end/destructive -->
+    <color name="live">#15803D</color>
+    <color name="on_live">#FFFFFF</color>
+    <color name="live_text">#166534</color>
+    <color name="live_bg">#DCFCE7</color>
+    <color name="ring">#B45309</color>
+    <color name="ring_text">#92400E</color>
+    <color name="ring_bg">#FEF3C7</color>
+    <color name="bad">#B91C1C</color>
+    <color name="on_bad">#FFFFFF</color>
+    <color name="bad_bg">#FEE2E2</color>
 
-    <color name="hero_ink">#FFFFFF</color>
-    <color name="hero_muted">#B8C1EC</color>
-    <color name="nav_active_text">#4F46E5</color>
+    <!-- Unified flat header & nav tokens -->
+    <color name="hero_ink">#111827</color>
+    <color name="hero_muted">#5F6672</color>
+    <color name="nav_active_text">#7E22CE</color>
 
-    <color name="bubble_caller">#EEF1F8</color>
-    <color name="bubble_agent">#4F46E5</color>
+    <color name="bubble_caller">#F1F3F5</color>
+    <color name="bubble_agent">#7E22CE</color>
     <color name="bubble_agent_text">#FFFFFF</color>
 
-    <color name="incall_ink">#F8FAFC</color>
-    <color name="incall_muted">#A5B4FC</color>
-    <color name="incall_bubble_caller">#242C52</color>
-    <color name="incall_bubble_agent">#4F46E5</color>
+    <!-- In-Call follows Light/Dark mode -->
+    <color name="incall_ink">#111827</color>
+    <color name="incall_muted">#5F6672</color>
+    <color name="incall_bubble_caller">#F1F3F5</color>
+    <color name="incall_bubble_agent">#7E22CE</color>
+    <color name="ripple_on_surface">#14111827</color>
+    <color name="ripple_on_solid">#26FFFFFF</color>
 </resources>

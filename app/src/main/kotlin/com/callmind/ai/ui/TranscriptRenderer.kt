@@ -45,9 +45,9 @@ object TranscriptRenderer {
             }
             val roleLabel = TextView(context).apply {
                 text = if (isAgent) "GoCall.AI" else "Caller"
-                textSize = 10f
+                textSize = 11f
                 setTextColor(context.getColor(if (darkSurface) R.color.incall_muted else R.color.muted))
-                setPadding(dp(context, 6), 0, dp(context, 6), dp(context, 3))
+                setPadding(dp(context, 4), 0, dp(context, 4), dp(context, 4))
             }
             val bubble = TextView(context).apply {
                 text = line.text
@@ -66,7 +66,7 @@ object TranscriptRenderer {
                 }
                 setBackgroundResource(bgRes)
                 setTextColor(context.getColor(textColor))
-                setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10))
+                setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,

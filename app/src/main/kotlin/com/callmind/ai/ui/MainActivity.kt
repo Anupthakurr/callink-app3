@@ -814,9 +814,9 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         studioLanguageText.text = lang.label
 
         studioModeInbound.setBackgroundResource(if (studioMode == "incoming") R.drawable.bg_chip_selected else R.drawable.bg_chip)
-        studioModeInbound.setTextColor(getColor(if (studioMode == "incoming") R.color.hero_ink else R.color.ink))
+        studioModeInbound.setTextColor(getColor(if (studioMode == "incoming") R.color.accent else R.color.ink))
         studioModeOutbound.setBackgroundResource(if (studioMode == "outgoing") R.drawable.bg_chip_selected else R.drawable.bg_chip)
-        studioModeOutbound.setTextColor(getColor(if (studioMode == "outgoing") R.color.hero_ink else R.color.ink))
+        studioModeOutbound.setTextColor(getColor(if (studioMode == "outgoing") R.color.accent else R.color.ink))
 
         buildStudioVoiceChips()
         renderStudioControls()
@@ -839,7 +839,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             )
             studioStateText.text = when {
                 live -> "Speak naturally — barge-in is live"
-                connecting -> "Connecting to Gemini Live (${s.geminiModel})..."
+                connecting -> "Connecting to Gemini Live..."
                 else -> "Opening microphone & speaker..."
             }
             studioPrimaryButton.text = "End Voice Test"
@@ -1086,11 +1086,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         val hasLiveCall = CallRegistry.snapshot().isNotEmpty() || CallMindBackend.activeTestCallId() != null
         activeCallPill.visibility = if (hasLiveCall) View.VISIBLE else View.GONE
 
-        val statusParts = listOf(
-            "Embedded backend live",
-            if (cfg.geminiConfigured) "AI ready" else "Set API key",
-        )
-        backendStatusText.text = statusParts.joinToString(" · ")
+        backendStatusText.text = if (cfg.geminiConfigured) "AI ready" else "Add API key"
         backendDot.backgroundTintList = ColorStateList.valueOf(
             getColor(if (cfg.geminiConfigured) R.color.live else R.color.ring),
         )
@@ -1105,10 +1101,11 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         } else {
             ""
         }
+        val delayUnit = if (s.autoAnswerDelaySec == 1) "second" else "seconds"
         autoAnswerSummary.text = when {
-            !s.geminiConfigured -> "Add Gemini API key in Settings to enable."
-            s.autoAnswer -> "ON · Answering after ${s.autoAnswerDelaySec}s using voice ${s.voice}$kbNote."
-            else -> "OFF · You can still tap \"Answer with AI\" on any call$kbNote."
+            !s.geminiConfigured -> "Add Gemini API key in Config to enable."
+            s.autoAnswer -> "Answers after ${s.autoAnswerDelaySec} $delayUnit · ${s.voice} voice$kbNote"
+            else -> "Tap AI answer on any incoming call$kbNote"
         }
     }
 
@@ -1366,7 +1363,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         stepAudio.action.isEnabled = !audioStarting
         stepGemini.render(
             done = geminiReady,
-            statusText = if (geminiReady) "Configured (${CallMindBackend.settings().geminiModel})." else "Needed for Gemini Live voice calls.",
+            statusText = if (geminiReady) "API key saved." else "Needed for Gemini Live voice calls.",
             actionText = if (geminiReady) null else "Add key",
         )
         stepBattery.render(
@@ -1386,8 +1383,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             null -> "..."
             else -> "Stopped"
         }
-        val modelShort = CallMindBackend.settings().geminiModel.removePrefix("models/").removePrefix("gemini-")
-        tileAiText.text = if (geminiReady) modelShort else "No key"
+        tileAiText.text = if (geminiReady) "Ready" else "No key"
 
         val allDone = doneCount == 4
         setupReadyBar.visibility = if (allDone) View.VISIBLE else View.GONE
@@ -1404,7 +1400,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             filterRecordings to (filter == HistoryFilter.RECORDINGS),
         ).forEach { (view, selected) ->
             view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
-            view.setTextColor(getColor(if (selected) R.color.hero_ink else R.color.ink))
+            view.setTextColor(getColor(if (selected) R.color.accent else R.color.ink))
         }
         renderHistory()
     }
@@ -1445,6 +1441,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             }
             for (call in recordings) {
                 historyContainer.addView(buildRecordingCard(call))
+                historyContainer.addView(listDivider())
             }
             return
         }
@@ -1460,21 +1457,22 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
                     )
                 }
                 val title = buildString {
-                    append(if (msg.direction == "outgoing") "Summary · " else "Message · ")
+                    append(if (msg.direction == "outgoing") "Summary: " else "Message: ")
                     append(msg.callerName?.takeIf { it.isNotBlank() } ?: msg.remoteNumber)
                 }
-                card.addView(textView(title, 14f, R.color.ink, bold = true))
+                card.addView(textView(title, 15f, R.color.ink, bold = true))
                 val body = msg.reason ?: msg.outcome ?: "No details"
-                card.addView(textView(body, 13f, R.color.muted).apply { setPadding(0, dp(3), 0, 0) })
+                card.addView(textView(body, 13f, R.color.muted).apply { setPadding(0, dp(4), 0, 0) })
                 val meta = buildString {
-                    append(msg.urgency.uppercase())
-                    append(" · ").append(formatTime(msg.takenAt))
-                    if (!msg.callbackNumber.isNullOrBlank()) append(" · CB ").append(msg.callbackNumber)
+                    append(msg.urgency.replaceFirstChar { it.uppercase() })
+                    append(", ").append(formatTime(msg.takenAt))
+                    if (!msg.callbackNumber.isNullOrBlank()) append(", callback ").append(msg.callbackNumber)
                 }
-                card.addView(textView(meta, 11f, if (msg.urgency == "high") R.color.bad else R.color.muted).apply {
+                card.addView(textView(meta, 12f, if (msg.urgency == "high") R.color.bad else R.color.muted).apply {
                     setPadding(0, dp(4), 0, 0)
                 })
                 historyContainer.addView(card)
+                historyContainer.addView(listDivider())
             }
             return
         }
@@ -1482,9 +1480,10 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         val mode = if (historyFilter == HistoryFilter.AI) "ai" else null
         val calls = CallMindBackend.listCalls(100, mode)
         historyEmpty.visibility = if (calls.isEmpty()) View.VISIBLE else View.GONE
-        historyEmpty.text = if (mode == "ai") "No AI calls yet." else "No calls recorded yet."
+        historyEmpty.text = if (mode == "ai") "No AI calls yet." else "No calls yet."
         for (call in calls) {
             historyContainer.addView(buildCallCard(call))
+            historyContainer.addView(listDivider())
         }
     }
 
@@ -1505,21 +1504,21 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             },
         )
         val badgeText = when {
-            call.direction == "test" -> "TEST AI"
+            call.direction == "test" -> "Test"
             call.mode == "ai" -> "AI"
-            else -> "MANUAL"
+            else -> "Manual"
         }
-        val badge = textView(badgeText, 10f, if (call.mode == "ai") R.color.accent else R.color.muted, bold = true).apply {
-            setBackgroundResource(if (call.mode == "ai") R.drawable.bg_step_icon else R.drawable.bg_chip)
-            setPadding(dp(10), dp(4), dp(10), dp(4))
+        val badge = textView(badgeText, 11f, if (call.mode == "ai") R.color.accent else R.color.muted, bold = true).apply {
+            setBackgroundResource(if (call.mode == "ai") R.drawable.bg_nav_pill_active else R.drawable.bg_status_tile)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
         }
         top.addView(badge)
         card.addView(top)
 
-        val meta = "${call.direction.replaceFirstChar { it.uppercase() }} · ${call.state} · ${formatTime(call.createdAt)}"
-        card.addView(textView(meta, 12f, R.color.muted).apply { setPadding(0, dp(3), 0, 0) })
+        val meta = "${call.direction.replaceFirstChar { it.uppercase() }}, ${call.state}, ${formatTime(call.createdAt)}"
+        card.addView(textView(meta, 12f, R.color.muted).apply { setPadding(0, dp(4), 0, 0) })
         call.summary?.takeIf { it.isNotBlank() }?.let { summary ->
-            card.addView(textView(summary, 13f, R.color.ink).apply { setPadding(0, dp(5), 0, 0) })
+            card.addView(textView(summary, 13f, R.color.ink).apply { setPadding(0, dp(4), 0, 0) })
         }
         return card
     }
@@ -1529,12 +1528,11 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         val sizeBytes = runCatching { File(path).length() }.getOrDefault(0L)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_panel)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(0, dp(12), 0, dp(12))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(10) }
+            )
         }
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1546,14 +1544,11 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             },
         )
         top.addView(
-            textView(CallRecorder.formatSize(sizeBytes), 10f, R.color.accent, bold = true).apply {
-                setBackgroundResource(R.drawable.bg_step_icon)
-                setPadding(dp(9), dp(3), dp(9), dp(3))
-            },
+            textView(CallRecorder.formatSize(sizeBytes), 12f, R.color.muted),
         )
         card.addView(top)
         card.addView(
-            textView("${call.direction.replaceFirstChar { it.uppercase() }} · ${formatTime(call.createdAt)}", 12f, R.color.muted)
+            textView("${call.direction.replaceFirstChar { it.uppercase() }}, ${formatTime(call.createdAt)}", 12f, R.color.muted)
                 .apply { setPadding(0, dp(2), 0, dp(8)) },
         )
 
@@ -1564,11 +1559,12 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         val playingNow = CallAudioPlayer.isPlaying(call.id)
         val playIcon = ImageView(this).apply {
             setImageResource(if (playingNow) R.drawable.ic_pause else R.drawable.ic_play)
+            imageTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent))
             layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
         }
         val playButton = FrameLayout(this).apply {
-            setBackgroundResource(R.drawable.bg_ai_orb)
-            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+            setBackgroundResource(R.drawable.bg_step_icon)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
             addView(playIcon)
             setOnClickListener { CallAudioPlayer.togglePlay(call.id, path) }
         }
@@ -1596,9 +1592,9 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         }
         val timeText = textView(
             "${CallRecorder.formatDuration(posMs.toLong())} / ${CallRecorder.formatDuration(call.recordingDurationMs)}",
-            11f,
+            12f,
             R.color.muted,
-        ).apply { typeface = android.graphics.Typeface.MONOSPACE }
+        ).apply { fontFeatureSettings = "tnum" }
         seekCol.addView(seekBar)
         seekCol.addView(timeText)
         playerRow.addView(playButton)
@@ -1610,12 +1606,12 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) }
+            ).apply { topMargin = dp(12) }
         }
         val detailsBtn = Button(this, null, 0, R.style.Cm_Button).apply {
             text = "Transcript"
-            textSize = 12f
-            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
+            textSize = 13f
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f)
             setOnClickListener {
                 startActivity(
                     Intent(this@MainActivity, CallDetailActivity::class.java)
@@ -1625,9 +1621,9 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         }
         val deleteBtn = Button(this, null, 0, R.style.Cm_Button).apply {
             text = "Delete"
-            textSize = 12f
+            textSize = 13f
             setTextColor(getColor(R.color.bad))
-            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(8) }
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity, R.style.Cm_Dialog)
                     .setTitle("Delete recording?")
@@ -1650,14 +1646,18 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         return card
     }
 
+    private fun listDivider(): View = View(this).apply {
+        setBackgroundColor(getColor(R.color.line))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1))
+    }
+
     private fun makeCard(onClick: () -> Unit): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundResource(R.drawable.bg_panel)
-        setPadding(dp(14), dp(12), dp(14), dp(12))
+        setPadding(0, dp(12), 0, dp(12))
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { bottomMargin = dp(10) }
+        )
         setOnClickListener { onClick() }
     }
 

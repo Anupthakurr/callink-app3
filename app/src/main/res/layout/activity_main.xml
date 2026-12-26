@@ -16,25 +16,22 @@
         android:layout_height="match_parent"
         android:clipToPadding="false"
         android:fillViewport="true"
-        android:paddingBottom="96dp">
+        android:paddingBottom="80dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingStart="16dp"
-            android:paddingTop="12dp"
+            android:paddingTop="16dp"
             android:paddingEnd="16dp"
             android:paddingBottom="24dp">
 
-            <!-- Brand Hero Card -->
+            <!-- Flat App Header -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_hero_card"
-                android:elevation="6dp"
-                android:orientation="vertical"
-                android:padding="18dp">
+                android:orientation="vertical">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -43,10 +40,10 @@
                     android:orientation="horizontal">
 
                     <FrameLayout
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="12dp"
                         android:background="@drawable/bg_logo_tile"
-                        android:elevation="2dp"
                         android:padding="4dp">
 
                         <ImageView
@@ -60,18 +57,14 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
+                            style="@style/Cm.Title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-medium"
-                            android:letterSpacing="-0.02"
-                            android:text="GoCall.AI"
-                            android:textColor="@color/hero_ink"
-                            android:textSize="20sp" />
+                            android:text="GoCall.AI" />
 
                         <LinearLayout
                             android:layout_width="wrap_content"
@@ -82,19 +75,19 @@
 
                             <View
                                 android:id="@+id/backendDot"
-                                android:layout_width="7dp"
-                                android:layout_height="7dp"
+                                android:layout_width="8dp"
+                                android:layout_height="8dp"
                                 android:background="@drawable/dot" />
 
                             <TextView
                                 android:id="@+id/backendStatusText"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
+                                android:layout_marginStart="8dp"
                                 android:ellipsize="end"
                                 android:maxLines="1"
-                                android:textColor="@color/hero_muted"
-                                android:textSize="11sp" />
+                                android:textColor="@color/muted"
+                                android:textSize="12sp" />
                         </LinearLayout>
                     </LinearLayout>
 
@@ -102,95 +95,92 @@
                         android:id="@+id/activeCallPill"
                         style="@style/Cm.Button.Ai"
                         android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:minHeight="34dp"
-                        android:paddingStart="14dp"
-                        android:paddingEnd="14dp"
+                        android:layout_height="40dp"
+                        android:minHeight="40dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
                         android:text="Live call"
-                        android:textSize="12sp"
+                        android:textSize="13sp"
                         android:visibility="gone" />
                 </LinearLayout>
 
-                <!-- 3 Glanceable Engine Status Tiles -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="16dp"
+                    android:background="@color/line" />
+
+                <!-- Flat 3-Column Status Summary -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:orientation="horizontal">
+                    android:orientation="horizontal"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp">
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
+                        android:layout_marginEnd="8dp"
                         android:layout_weight="1"
-                        android:background="@drawable/bg_status_tile"
-                        android:orientation="vertical"
-                        android:padding="10dp">
+                        android:orientation="vertical">
 
                         <TextView
+                            style="@style/Cm.Label"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="DIALER"
-                            android:textColor="@color/hero_muted"
-                            android:textSize="9sp"
-                            android:letterSpacing="0.08" />
+                            android:text="Dialer" />
 
                         <TextView
                             android:id="@+id/tileDialerText"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
+                            android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
                             android:text="Checking"
-                            android:textColor="@color/hero_ink"
-                            android:textSize="12sp" />
+                            android:textColor="@color/ink"
+                            android:textSize="13sp" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="3dp"
-                        android:layout_marginEnd="3dp"
+                        android:layout_marginEnd="8dp"
                         android:layout_weight="1"
-                        android:background="@drawable/bg_status_tile"
-                        android:orientation="vertical"
-                        android:padding="10dp">
+                        android:orientation="vertical">
 
                         <TextView
+                            style="@style/Cm.Label"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="AUDIO"
-                            android:textColor="@color/hero_muted"
-                            android:textSize="9sp"
-                            android:letterSpacing="0.08" />
+                            android:text="Audio" />
 
                         <TextView
                             android:id="@+id/tileAudioText"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
+                            android:ellipsize="end"
                             android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
                             android:text="Checking"
-                            android:textColor="@color/hero_ink"
-                            android:textSize="12sp" />
+                            android:textColor="@color/ink"
+                            android:textSize="13sp" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
                         android:layout_weight="1"
-                        android:background="@drawable/bg_status_tile"
-                        android:orientation="vertical"
-                        android:padding="10dp">
+                        android:orientation="vertical">
 
                         <TextView
+                            style="@style/Cm.Label"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="AI MODEL"
-                            android:textColor="@color/hero_muted"
-                            android:textSize="9sp"
-                            android:letterSpacing="0.08" />
+                            android:text="AI" />
 
                         <TextView
                             android:id="@+id/tileAiText"
@@ -201,31 +191,36 @@
                             android:fontFamily="sans-serif-medium"
                             android:maxLines="1"
                             android:text="Checking"
-                            android:textColor="@color/hero_ink"
-                            android:textSize="12sp" />
+                            android:textColor="@color/ink"
+                            android:textSize="13sp" />
                     </LinearLayout>
                 </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/line" />
             </LinearLayout>
 
-            <!-- ================= TAB 1: CALL & AI ================= -->
+            <!-- ================= TAB 1: CALL ================= -->
             <LinearLayout
                 android:id="@+id/tabCall"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <!-- Ready Pill (shown when all 4 checks pass) -->
+                <!-- Ready Bar (shown when all 4 checks pass) -->
                 <LinearLayout
                     android:id="@+id/setupReadyBar"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:background="@drawable/bg_panel"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_step_icon_done"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="14dp"
+                    android:paddingStart="16dp"
                     android:paddingTop="12dp"
-                    android:paddingEnd="14dp"
+                    android:paddingEnd="16dp"
                     android:paddingBottom="12dp"
                     android:visibility="gone">
 
@@ -238,36 +233,33 @@
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
+                        android:layout_marginStart="8dp"
                         android:layout_weight="1"
                         android:fontFamily="sans-serif-medium"
-                        android:text="All systems ready for AI calls"
-                        android:textColor="@color/ink"
+                        android:text="Ready for AI calls"
+                        android:textColor="@color/live_text"
                         android:textSize="13sp" />
 
                     <TextView
                         android:id="@+id/toggleSetupText"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_chip"
                         android:fontFamily="sans-serif-medium"
-                        android:paddingStart="12dp"
-                        android:paddingTop="5dp"
-                        android:paddingEnd="12dp"
-                        android:paddingBottom="5dp"
-                        android:text="Configure"
+                        android:paddingStart="8dp"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="4dp"
+                        android:text="Manage"
                         android:textColor="@color/accent"
-                        android:textSize="11sp" />
+                        android:textSize="13sp" />
                 </LinearLayout>
 
-                <!-- Setup Checklist with Progress Bar -->
+                <!-- Setup Checklist (flat rows, no outer card box) -->
                 <LinearLayout
                     android:id="@+id/setupPanel"
-                    style="@style/Cm.Panel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:elevation="2dp">
+                    android:layout_marginTop="24dp"
+                    android:orientation="vertical">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -280,29 +272,22 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Phone Readiness" />
+                            android:text="Setup" />
 
                         <TextView
                             android:id="@+id/setupProgressLabel"
+                            style="@style/Cm.Label"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:background="@drawable/bg_chip"
-                            android:fontFamily="sans-serif-medium"
-                            android:paddingStart="10dp"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="10dp"
-                            android:paddingBottom="4dp"
-                            android:text="0 / 4"
-                            android:textColor="@color/accent"
-                            android:textSize="11sp" />
+                            android:text="0 / 4" />
                     </LinearLayout>
 
                     <ProgressBar
                         android:id="@+id/setupProgressBar"
                         style="?android:attr/progressBarStyleHorizontal"
                         android:layout_width="match_parent"
-                        android:layout_height="6dp"
-                        android:layout_marginTop="10dp"
+                        android:layout_height="4dp"
+                        android:layout_marginTop="8dp"
                         android:layout_marginBottom="4dp"
                         android:max="4"
                         android:progress="0"
@@ -325,41 +310,18 @@
                         layout="@layout/item_setup_step" />
                 </LinearLayout>
 
-                <!-- Voice Call Studio Composer -->
+                <!-- Call Composer (flat section) -->
                 <LinearLayout
-                    style="@style/Cm.Panel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:elevation="2dp">
+                    android:layout_marginTop="24dp"
+                    android:orientation="vertical">
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
+                    <TextView
+                        style="@style/Cm.Heading"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            style="@style/Cm.Heading"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Launch a Call" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/bg_step_icon"
-                            android:fontFamily="sans-serif-medium"
-                            android:paddingStart="10dp"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="10dp"
-                            android:paddingBottom="4dp"
-                            android:text="ON-DEVICE"
-                            android:textColor="@color/accent"
-                            android:textSize="10sp"
-                            android:letterSpacing="0.06" />
-                    </LinearLayout>
+                        android:text="New call" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -370,50 +332,44 @@
 
                         <EditText
                             android:id="@+id/numberInput"
+                            style="@style/Cm.Field"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="48dp"
                             android:layout_weight="1"
-                            android:background="@drawable/bg_phone_pill"
                             android:fontFamily="sans-serif-medium"
                             android:hint="+91 98765 43210"
                             android:importantForAutofill="no"
                             android:inputType="phone"
-                            android:paddingStart="16dp"
-                            android:paddingTop="13dp"
-                            android:paddingEnd="14dp"
-                            android:paddingBottom="13dp"
-                            android:textColor="@color/ink"
-                            android:textColorHint="@color/hint"
-                            android:textSize="20sp" />
+                            android:textSize="18sp" />
 
                         <LinearLayout
                             android:id="@+id/openContactsButton"
                             android:layout_width="wrap_content"
-                            android:layout_height="52dp"
+                            android:layout_height="48dp"
                             android:layout_marginStart="8dp"
-                            android:background="@drawable/bg_step_icon"
+                            android:background="@drawable/btn_outline"
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
-                            android:orientation="vertical"
+                            android:orientation="horizontal"
                             android:paddingStart="12dp"
                             android:paddingEnd="12dp">
 
                             <ImageView
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
-                                android:contentDescription="Browse Contacts"
+                                android:contentDescription="Contacts"
                                 android:src="@drawable/ic_contacts"
-                                android:tint="@color/accent" />
+                                android:tint="@color/ink" />
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="1dp"
+                                android:layout_marginStart="8dp"
                                 android:fontFamily="sans-serif-medium"
                                 android:text="Contacts"
-                                android:textColor="@color/accent"
-                                android:textSize="9sp" />
+                                android:textColor="@color/ink"
+                                android:textSize="13sp" />
                         </LinearLayout>
                     </LinearLayout>
 
@@ -421,7 +377,7 @@
                         android:id="@+id/selectedContactText"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:fontFamily="sans-serif-medium"
                         android:textColor="@color/accent"
                         android:textSize="12sp"
@@ -431,17 +387,17 @@
                         style="@style/Cm.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="WHAT SHOULD THE AI DO?" />
+                        android:layout_marginTop="16dp"
+                        android:text="Call goal" />
 
                     <EditText
                         android:id="@+id/callGoalInput"
                         style="@style/Cm.Field"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:gravity="top|start"
-                        android:hint="e.g., Book a table for 2 tonight at 8 PM and confirm the name."
+                        android:hint="Book a table for 2 tonight at 8 PM and confirm the name."
                         android:importantForAutofill="no"
                         android:inputType="textMultiLine|textCapSentences"
                         android:maxLines="4"
@@ -450,7 +406,7 @@
                     <HorizontalScrollView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="8dp"
                         android:scrollbars="none">
 
                         <LinearLayout
@@ -464,70 +420,66 @@
                         android:id="@+id/aiCallButton"
                         style="@style/Cm.Button.Ai"
                         android:layout_width="match_parent"
-                        android:layout_height="52dp"
+                        android:layout_height="48dp"
                         android:layout_marginTop="16dp"
-                        android:text="Start AI Call"
-                        android:textSize="15sp" />
+                        android:text="AI call"
+                        android:textSize="14sp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="8dp"
                         android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/manualCallButton"
                             style="@style/Cm.Button.Solid"
                             android:layout_width="0dp"
-                            android:layout_height="44dp"
-                            android:layout_marginEnd="5dp"
+                            android:layout_height="48dp"
+                            android:layout_marginEnd="4dp"
                             android:layout_weight="1"
-                            android:minHeight="44dp"
-                            android:text="Manual Dial"
-                            android:textSize="13sp" />
+                            android:text="Call"
+                            android:textSize="14sp" />
 
                         <Button
                             android:id="@+id/testAiButton"
                             style="@style/Cm.Button"
                             android:layout_width="0dp"
-                            android:layout_height="44dp"
-                            android:layout_marginStart="5dp"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="4dp"
                             android:layout_weight="1"
-                            android:minHeight="44dp"
-                            android:text="Voice Studio"
-                            android:textSize="13sp" />
+                            android:text="Test call"
+                            android:textSize="14sp" />
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Auto-Answer Receptionist Card -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="24dp"
+                    android:background="@color/line" />
+
+                <!-- AI Receptionist Row -->
                 <LinearLayout
-                    style="@style/Cm.Panel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:elevation="2dp"
                     android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:orientation="horizontal"
+                    android:paddingTop="16dp"
+                    android:paddingBottom="16dp">
 
-                    <FrameLayout
-                        android:layout_width="42dp"
-                        android:layout_height="42dp"
-                        android:background="@drawable/bg_step_icon">
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_shield"
-                            android:tint="@color/accent" />
-                    </FrameLayout>
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_shield"
+                        android:tint="@color/muted" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="12dp"
-                        android:layout_marginEnd="10dp"
+                        android:layout_marginEnd="12dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -535,7 +487,7 @@
                             style="@style/Cm.Heading"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="AI Receptionist" />
+                            android:text="AI receptionist" />
 
                         <TextView
                             android:id="@+id/autoAnswerSummary"
@@ -553,23 +505,20 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- ================= TAB 2: VOICE STUDIO ================= -->
+            <!-- ================= TAB 2: STUDIO ================= -->
             <LinearLayout
                 android:id="@+id/tabStudio"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="24dp"
                 android:orientation="vertical"
                 android:visibility="gone">
 
-                <!-- Always-Dark Midnight Voice Stage -->
+                <!-- Session Status & Audio Strip (flat, follows Light/Dark) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_incall_backdrop"
-                    android:elevation="6dp"
-                    android:orientation="vertical"
-                    android:padding="18dp">
+                    android:orientation="vertical">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -577,34 +526,21 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <LinearLayout
+                        <View
+                            android:id="@+id/studioStatusDot"
+                            android:layout_width="8dp"
+                            android:layout_height="8dp"
+                            android:background="@drawable/dot" />
+
+                        <TextView
+                            android:id="@+id/studioStatusChip"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:background="@drawable/bg_status_pill_dark"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingStart="10dp"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="10dp"
-                            android:paddingBottom="4dp">
-
-                            <View
-                                android:id="@+id/studioStatusDot"
-                                android:layout_width="7dp"
-                                android:layout_height="7dp"
-                                android:background="@drawable/dot" />
-
-                            <TextView
-                                android:id="@+id/studioStatusChip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:fontFamily="sans-serif-medium"
-                                android:letterSpacing="0.06"
-                                android:text="STUDIO READY"
-                                android:textColor="@color/incall_ink"
-                                android:textSize="10sp" />
-                        </LinearLayout>
+                            android:layout_marginStart="8dp"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="Ready"
+                            android:textColor="@color/ink"
+                            android:textSize="13sp" />
 
                         <View
                             android:layout_width="0dp"
@@ -615,104 +551,80 @@
                             android:id="@+id/studioTimerText"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:fontFamily="monospace"
+                            android:fontFeatureSettings="tnum"
                             android:text="00:00"
-                            android:textColor="@color/incall_muted"
-                            android:textSize="13sp" />
+                            android:textColor="@color/muted"
+                            android:textSize="14sp" />
                     </LinearLayout>
 
                     <TextView
-                        android:id="@+id/studioConfigMeta"
+                        android:id="@+id/studioStateText"
+                        style="@style/Cm.Heading"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:ellipsize="end"
-                        android:gravity="center"
-                        android:maxLines="1"
-                        android:text="Kore · Auto-Detect · 0 docs"
-                        android:textColor="@color/incall_muted"
-                        android:textSize="12sp" />
-
-                    <!-- Animated Pulsing AI Orb -->
-                    <FrameLayout
-                        android:layout_width="136dp"
-                        android:layout_height="136dp"
-                        android:layout_gravity="center_horizontal"
-                        android:layout_marginTop="14dp"
-                        android:layout_marginBottom="10dp">
-
-                        <View
-                            android:id="@+id/studioOrbRing"
-                            android:layout_width="136dp"
-                            android:layout_height="136dp"
-                            android:layout_gravity="center"
-                            android:background="@drawable/bg_ai_orb_ring" />
-
-                        <FrameLayout
-                            android:layout_width="86dp"
-                            android:layout_height="86dp"
-                            android:layout_gravity="center"
-                            android:background="@drawable/bg_ai_orb"
-                            android:elevation="8dp">
-
-                            <com.callmind.ai.ui.VoicePulseView
-                                android:id="@+id/studioWaveView"
-                                android:layout_width="54dp"
-                                android:layout_height="44dp"
-                                android:layout_gravity="center" />
-                        </FrameLayout>
-                    </FrameLayout>
+                        android:layout_marginTop="12dp"
+                        android:text="Test your AI call inside the app"
+                        android:textSize="18sp" />
 
                     <TextView
-                        android:id="@+id/studioStateText"
+                        android:id="@+id/studioConfigMeta"
+                        style="@style/Cm.Muted"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:gravity="center"
-                        android:text="Test your AI call right inside the app"
-                        android:textColor="@color/incall_ink"
-                        android:textSize="16sp" />
+                        android:layout_marginTop="4dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Kore, Auto-Detect, 0 docs"
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/studioErrorText"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:gravity="center"
-                        android:textColor="#FDA4AF"
+                        android:layout_marginTop="8dp"
+                        android:textColor="@color/bad"
                         android:textSize="12sp"
                         android:visibility="gone" />
 
-                    <!-- Dual Real-time Audio Level Meters -->
+                    <!-- Minimal Flat Waveform (replaces glowing orb) -->
+                    <View
+                        android:id="@+id/studioOrbRing"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:visibility="gone" />
+
+                    <com.callmind.ai.ui.VoicePulseView
+                        android:id="@+id/studioWaveView"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="16dp" />
+
+                    <!-- Flat 2-Column Audio Level Meters -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
+                        android:layout_marginTop="16dp"
                         android:orientation="horizontal">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="8dp"
                             android:layout_weight="1"
-                            android:background="@drawable/bg_status_tile"
-                            android:orientation="vertical"
-                            android:padding="10dp">
+                            android:orientation="vertical">
 
                             <TextView
+                                style="@style/Cm.Label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:letterSpacing="0.08"
-                                android:text="MIC INPUT"
-                                android:textColor="@color/hero_muted"
-                                android:textSize="9sp" />
+                                android:text="Mic input" />
 
                             <ProgressBar
                                 android:id="@+id/studioMicMeter"
                                 style="?android:attr/progressBarStyleHorizontal"
                                 android:layout_width="match_parent"
-                                android:layout_height="6dp"
-                                android:layout_marginTop="6dp"
+                                android:layout_height="4dp"
+                                android:layout_marginTop="8dp"
                                 android:max="100"
                                 android:progress="0"
                                 android:progressDrawable="@drawable/bg_progress_horizontal" />
@@ -721,26 +633,22 @@
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
+                            android:layout_marginStart="8dp"
                             android:layout_weight="1"
-                            android:background="@drawable/bg_status_tile"
-                            android:orientation="vertical"
-                            android:padding="10dp">
+                            android:orientation="vertical">
 
                             <TextView
+                                style="@style/Cm.Label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:letterSpacing="0.08"
-                                android:text="AI VOICE"
-                                android:textColor="@color/hero_muted"
-                                android:textSize="9sp" />
+                                android:text="AI voice" />
 
                             <ProgressBar
                                 android:id="@+id/studioAiMeter"
                                 style="?android:attr/progressBarStyleHorizontal"
                                 android:layout_width="match_parent"
-                                android:layout_height="6dp"
-                                android:layout_marginTop="6dp"
+                                android:layout_height="4dp"
+                                android:layout_marginTop="8dp"
                                 android:max="100"
                                 android:progress="0"
                                 android:progressDrawable="@drawable/bg_progress_horizontal" />
@@ -751,102 +659,103 @@
                         android:id="@+id/studioPrimaryButton"
                         style="@style/Cm.Button.Ai"
                         android:layout_width="match_parent"
-                        android:layout_height="50dp"
-                        android:layout_marginTop="14dp"
-                        android:text="Start Voice Test (No SIM)"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="16dp"
+                        android:text="Start test call"
                         android:textSize="14sp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="8dp"
                         android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/studioMuteButton"
-                            style="@style/Cm.Button.InCallGhost"
+                            style="@style/Cm.Button"
                             android:layout_width="0dp"
-                            android:layout_height="38dp"
+                            android:layout_height="40dp"
                             android:layout_marginEnd="4dp"
                             android:layout_weight="1"
-                            android:minHeight="38dp"
-                            android:text="Mic: ON"
-                            android:textSize="11sp" />
+                            android:minHeight="40dp"
+                            android:text="Mic on"
+                            android:textSize="12sp" />
 
                         <Button
                             android:id="@+id/studioSpeakerButton"
-                            style="@style/Cm.Button.InCallGhost"
+                            style="@style/Cm.Button"
                             android:layout_width="0dp"
-                            android:layout_height="38dp"
+                            android:layout_height="40dp"
                             android:layout_marginStart="4dp"
                             android:layout_marginEnd="4dp"
                             android:layout_weight="1"
-                            android:minHeight="38dp"
+                            android:minHeight="40dp"
                             android:text="Speaker"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
 
                         <Button
                             android:id="@+id/studioRecordButton"
-                            style="@style/Cm.Button.InCallGhost"
+                            style="@style/Cm.Button"
                             android:layout_width="0dp"
-                            android:layout_height="38dp"
+                            android:layout_height="40dp"
                             android:layout_marginStart="4dp"
                             android:layout_weight="1"
-                            android:minHeight="38dp"
-                            android:text="Rec: OFF"
-                            android:textSize="11sp" />
+                            android:minHeight="40dp"
+                            android:text="Record off"
+                            android:textSize="12sp" />
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Scenario & Live Voice Controls -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="24dp"
+                    android:background="@color/line" />
+
+                <!-- Scenario Section -->
                 <LinearLayout
-                    style="@style/Cm.Panel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:elevation="2dp">
+                    android:layout_marginTop="24dp"
+                    android:orientation="vertical">
 
                     <TextView
                         style="@style/Cm.Heading"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Test Scenario" />
+                        android:text="Scenario" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
                         android:orientation="horizontal">
 
                         <TextView
                             android:id="@+id/studioModeInbound"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="40dp"
                             android:layout_marginEnd="4dp"
                             android:layout_weight="1"
                             android:background="@drawable/bg_chip_selected"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="center"
-                            android:paddingTop="8dp"
-                            android:paddingBottom="8dp"
-                            android:text="Inbound Receptionist"
-                            android:textColor="@color/hero_ink"
-                            android:textSize="12sp" />
+                            android:text="Inbound"
+                            android:textColor="@color/accent"
+                            android:textSize="13sp" />
 
                         <TextView
                             android:id="@+id/studioModeOutbound"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
+                            android:layout_height="40dp"
                             android:layout_marginStart="4dp"
                             android:layout_weight="1"
                             android:background="@drawable/bg_chip"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="center"
-                            android:paddingTop="8dp"
-                            android:paddingBottom="8dp"
-                            android:text="Outbound AI Call"
+                            android:text="Outbound"
                             android:textColor="@color/ink"
-                            android:textSize="12sp" />
+                            android:textSize="13sp" />
                     </LinearLayout>
 
                     <EditText
@@ -854,9 +763,9 @@
                         style="@style/Cm.Field"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
                         android:gravity="top|start"
-                        android:hint="Optional scenario or call goal (leave blank to use your Config receptionist notes)."
+                        android:hint="Optional scenario or call goal."
                         android:importantForAutofill="no"
                         android:inputType="textMultiLine|textCapSentences"
                         android:maxLines="4"
@@ -879,13 +788,13 @@
                         style="@style/Cm.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="QUICK VOICE" />
+                        android:layout_marginTop="16dp"
+                        android:text="Voice" />
 
                     <HorizontalScrollView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:scrollbars="none">
 
                         <LinearLayout
@@ -898,7 +807,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="16dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
@@ -912,7 +821,7 @@
                                 style="@style/Cm.Label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="STARTING LANGUAGE" />
+                                android:text="Starting language" />
 
                             <TextView
                                 android:id="@+id/studioLanguageText"
@@ -920,30 +829,35 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="Auto-Detect"
-                                android:textSize="13sp" />
+                                android:text="Auto-detect"
+                                android:textSize="14sp" />
                         </LinearLayout>
 
                         <Button
                             android:id="@+id/studioLanguageButton"
                             style="@style/Cm.Button"
                             android:layout_width="wrap_content"
-                            android:layout_height="36dp"
-                            android:minHeight="36dp"
-                            android:paddingStart="14dp"
-                            android:paddingEnd="14dp"
+                            android:layout_height="40dp"
+                            android:minHeight="40dp"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
                             android:text="Change"
-                            android:textSize="12sp" />
+                            android:textSize="13sp" />
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Live Studio Transcript & Silent Text Turn -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="24dp"
+                    android:background="@color/line" />
+
+                <!-- Conversation Section -->
                 <LinearLayout
-                    style="@style/Cm.Panel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:elevation="2dp">
+                    android:layout_marginTop="24dp"
+                    android:orientation="vertical">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -956,7 +870,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Live Conversation" />
+                            android:text="Conversation" />
 
                         <TextView
                             android:id="@+id/studioTranscriptHint"
@@ -964,14 +878,14 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Ready"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:id="@+id/studioSavedOutputCard"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
                         android:background="@drawable/bg_step_icon_done"
                         android:orientation="vertical"
                         android:padding="12dp"
@@ -989,9 +903,9 @@
                             android:id="@+id/studioSavedOutputBody"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
+                            android:layout_marginTop="4dp"
                             android:textColor="@color/ink"
-                            android:textSize="13sp" />
+                            android:textSize="14sp" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -1014,33 +928,32 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:hint="Or type a message while live..."
+                            android:hint="Type a message while live"
                             android:importantForAutofill="no"
                             android:inputType="textCapSentences"
                             android:maxLines="2"
-                            android:textSize="13sp" />
+                            android:textSize="14sp" />
 
                         <Button
                             android:id="@+id/studioSendTextButton"
                             style="@style/Cm.Button.Solid"
                             android:layout_width="wrap_content"
-                            android:layout_height="44dp"
+                            android:layout_height="48dp"
                             android:layout_marginStart="8dp"
-                            android:minHeight="44dp"
                             android:paddingStart="16dp"
                             android:paddingEnd="16dp"
                             android:text="Send"
-                            android:textSize="13sp" />
+                            android:textSize="14sp" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- ================= TAB 3: LOGS & MESSAGES ================= -->
+            <!-- ================= TAB 3: LOGS ================= -->
             <LinearLayout
                 android:id="@+id/tabHistory"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="24dp"
                 android:orientation="vertical"
                 android:visibility="gone">
 
@@ -1057,28 +970,26 @@
                         <TextView
                             android:id="@+id/filterAll"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
+                            android:layout_height="36dp"
                             android:background="@drawable/bg_chip_selected"
                             android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
                             android:paddingStart="16dp"
-                            android:paddingTop="8dp"
                             android:paddingEnd="16dp"
-                            android:paddingBottom="8dp"
                             android:text="All"
-                            android:textColor="#FFFFFF"
+                            android:textColor="@color/accent"
                             android:textSize="13sp" />
 
                         <TextView
                             android:id="@+id/filterAi"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
+                            android:layout_height="36dp"
                             android:layout_marginStart="8dp"
                             android:background="@drawable/bg_chip"
                             android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
                             android:paddingStart="16dp"
-                            android:paddingTop="8dp"
                             android:paddingEnd="16dp"
-                            android:paddingBottom="8dp"
                             android:text="AI calls"
                             android:textColor="@color/ink"
                             android:textSize="13sp" />
@@ -1086,14 +997,13 @@
                         <TextView
                             android:id="@+id/filterMessages"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
+                            android:layout_height="36dp"
                             android:layout_marginStart="8dp"
                             android:background="@drawable/bg_chip"
                             android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
                             android:paddingStart="16dp"
-                            android:paddingTop="8dp"
                             android:paddingEnd="16dp"
-                            android:paddingBottom="8dp"
                             android:text="Messages"
                             android:textColor="@color/ink"
                             android:textSize="13sp" />
@@ -1101,14 +1011,13 @@
                         <TextView
                             android:id="@+id/filterRecordings"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
+                            android:layout_height="36dp"
                             android:layout_marginStart="8dp"
                             android:background="@drawable/bg_chip"
                             android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
                             android:paddingStart="16dp"
-                            android:paddingTop="8dp"
                             android:paddingEnd="16dp"
-                            android:paddingBottom="8dp"
                             android:text="Recordings"
                             android:textColor="@color/ink"
                             android:textSize="13sp" />
@@ -1120,61 +1029,61 @@
                     style="@style/Cm.Muted"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="36dp"
+                    android:layout_marginTop="32dp"
                     android:gravity="center"
-                    android:text="No calls recorded yet."
+                    android:text="No calls yet."
                     android:visibility="gone" />
 
                 <LinearLayout
                     android:id="@+id/historyContainer"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="8dp"
                     android:orientation="vertical" />
             </LinearLayout>
 
-            <!-- ================= TAB 3: SETTINGS ================= -->
+            <!-- ================= TAB 4: CONFIG ================= -->
             <LinearLayout
                 android:id="@+id/tabSettings"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="24dp"
                 android:orientation="vertical"
                 android:visibility="gone">
 
-                <!-- Gemini Live Config -->
+                <!-- Voice AI Engine -->
                 <LinearLayout
-                    style="@style/Cm.Panel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:elevation="2dp">
+                    android:orientation="vertical">
 
                     <TextView
                         style="@style/Cm.Heading"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Voice AI Engine" />
+                        android:text="AI engine" />
 
                     <TextView
                         style="@style/Cm.Muted"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="Stored privately on this phone only. Connects straight to Gemini Live." />
+                        android:layout_marginTop="4dp"
+                        android:text="Stored privately on this phone only."
+                        android:textSize="12sp" />
 
                     <TextView
                         style="@style/Cm.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="GEMINI API KEY" />
+                        android:layout_marginTop="16dp"
+                        android:text="API key" />
 
                     <EditText
                         android:id="@+id/geminiKeyInput"
                         style="@style/Cm.Field"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:hint="AIza..."
                         android:importantForAutofill="no"
                         android:inputType="textPassword" />
@@ -1183,15 +1092,15 @@
                         style="@style/Cm.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="MODEL" />
+                        android:layout_marginTop="16dp"
+                        android:text="Model" />
 
                     <EditText
                         android:id="@+id/geminiModelInput"
                         style="@style/Cm.Field"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:importantForAutofill="no"
                         android:inputType="text" />
 
@@ -1212,8 +1121,8 @@
                         style="@style/Cm.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="VOICE" />
+                        android:layout_marginTop="16dp"
+                        android:text="Voice" />
 
                     <HorizontalScrollView
                         android:layout_width="match_parent"
@@ -1232,37 +1141,42 @@
                         style="@style/Cm.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="MAX AI CALL DURATION (MINUTES)" />
+                        android:layout_marginTop="16dp"
+                        android:text="Max call minutes" />
 
                     <EditText
                         android:id="@+id/maxDurationInput"
                         style="@style/Cm.Field"
                         android:layout_width="120dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:importantForAutofill="no"
                         android:inputType="number" />
                 </LinearLayout>
 
-                <!-- AI Persona / Receptionist -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="24dp"
+                    android:background="@color/line" />
+
+                <!-- Receptionist & SIM -->
                 <LinearLayout
-                    style="@style/Cm.Panel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:elevation="2dp">
+                    android:layout_marginTop="24dp"
+                    android:orientation="vertical">
 
                     <TextView
                         style="@style/Cm.Heading"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Receptionist &amp; SIM" />
+                        android:text="Receptionist and SIM" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
@@ -1283,15 +1197,15 @@
                         style="@style/Cm.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="ANSWER DELAY (SECONDS)" />
+                        android:layout_marginTop="16dp"
+                        android:text="Answer delay (seconds)" />
 
                     <EditText
                         android:id="@+id/autoDelayInput"
                         style="@style/Cm.Field"
                         android:layout_width="120dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:importantForAutofill="no"
                         android:inputType="number" />
 
@@ -1299,16 +1213,16 @@
                         style="@style/Cm.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="YOUR NAME (AI ANSWERS FOR)" />
+                        android:layout_marginTop="16dp"
+                        android:text="Your name" />
 
                     <EditText
                         android:id="@+id/ownerNameInput"
                         style="@style/Cm.Field"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:hint="e.g., Alex"
+                        android:layout_marginTop="8dp"
+                        android:hint="Alex"
                         android:importantForAutofill="no"
                         android:inputType="textPersonName" />
 
@@ -1316,17 +1230,17 @@
                         style="@style/Cm.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="NOTES AI MAY TELL CALLERS" />
+                        android:layout_marginTop="16dp"
+                        android:text="Notes for callers" />
 
                     <EditText
                         android:id="@+id/ownerAboutInput"
                         style="@style/Cm.Field"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:gravity="top|start"
-                        android:hint="e.g., I'm in meetings until 5 PM. Take urgent messages."
+                        android:hint="In meetings until 5 PM. Take urgent messages."
                         android:importantForAutofill="no"
                         android:inputType="textMultiLine|textCapSentences"
                         android:minLines="2" />
@@ -1335,16 +1249,16 @@
                         style="@style/Cm.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="OUTBOUND OPENING LINE (OPTIONAL)" />
+                        android:layout_marginTop="16dp"
+                        android:text="Outbound greeting (optional)" />
 
                     <EditText
                         android:id="@+id/outboundIntroInput"
                         style="@style/Cm.Field"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:hint="Hi, this is an AI assistant calling on behalf of..."
+                        android:layout_marginTop="8dp"
+                        android:hint="Hi, this is an AI assistant calling for..."
                         android:importantForAutofill="no"
                         android:inputType="textCapSentences" />
 
@@ -1352,8 +1266,8 @@
                         style="@style/Cm.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="CALLING SIM (DUAL-SIM)" />
+                        android:layout_marginTop="16dp"
+                        android:text="Calling SIM" />
 
                     <HorizontalScrollView
                         android:layout_width="match_parent"
@@ -1369,13 +1283,18 @@
                     </HorizontalScrollView>
                 </LinearLayout>
 
-                <!-- Multilingual Auto-Detection & Starting Language -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="24dp"
+                    android:background="@color/line" />
+
+                <!-- Language -->
                 <LinearLayout
-                    style="@style/Cm.Panel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:elevation="2dp">
+                    android:layout_marginTop="24dp"
+                    android:orientation="vertical">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -1383,25 +1302,17 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <FrameLayout
-                            android:layout_width="38dp"
-                            android:layout_height="38dp"
-                            android:background="@drawable/bg_step_icon">
-
-                            <ImageView
-                                android:layout_width="18dp"
-                                android:layout_height="18dp"
-                                android:layout_gravity="center"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_globe"
-                                android:tint="@color/accent" />
-                        </FrameLayout>
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_globe"
+                            android:tint="@color/muted" />
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="12dp"
-                            android:layout_marginEnd="8dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -1409,49 +1320,35 @@
                                 style="@style/Cm.Heading"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Language &amp; Code-Switching" />
+                                android:text="Language" />
 
                             <TextView
                                 android:id="@+id/languageSummaryText"
                                 style="@style/Cm.Muted"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="1dp"
-                                android:text="Auto-Detect (Dynamic)"
+                                android:layout_marginTop="2dp"
+                                android:text="Auto-detect"
                                 android:textSize="12sp" />
                         </LinearLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/bg_step_icon"
-                            android:fontFamily="sans-serif-medium"
-                            android:letterSpacing="0.05"
-                            android:paddingStart="8dp"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="4dp"
-                            android:text="MULTI"
-                            android:textColor="@color/accent"
-                            android:textSize="10sp" />
                     </LinearLayout>
 
                     <TextView
                         style="@style/Cm.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:text="DEFAULT STARTING LANGUAGE" />
+                        android:layout_marginTop="16dp"
+                        android:text="Starting language" />
 
                     <Spinner
                         android:id="@+id/languageSpinner"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:background="@drawable/bg_field"
                         android:dropDownVerticalOffset="4dp"
-                        android:paddingStart="10dp"
-                        android:paddingEnd="10dp"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
                         android:popupBackground="@color/surface"
                         android:spinnerMode="dropdown" />
 
@@ -1460,17 +1357,22 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="The AI assistant will greet and converse in this language, while smoothly adapting if the caller speaks another language (Hindi, English, Hinglish, etc.)."
+                        android:text="Greets in this language and adapts automatically if the caller switches languages."
                         android:textSize="12sp" />
                 </LinearLayout>
 
-                <!-- Call Recording Controls -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="24dp"
+                    android:background="@color/line" />
+
+                <!-- Call Recording -->
                 <LinearLayout
-                    style="@style/Cm.Panel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:elevation="2dp">
+                    android:layout_marginTop="24dp"
+                    android:orientation="vertical">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -1478,25 +1380,18 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <FrameLayout
-                            android:layout_width="38dp"
-                            android:layout_height="38dp"
-                            android:background="@drawable/bg_step_icon">
-
-                            <ImageView
-                                android:layout_width="18dp"
-                                android:layout_height="18dp"
-                                android:layout_gravity="center"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_record"
-                                android:tint="@color/bad" />
-                        </FrameLayout>
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_record"
+                            android:tint="@color/muted" />
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="12dp"
-                            android:layout_marginEnd="10dp"
+                            android:layout_marginEnd="12dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -1504,14 +1399,14 @@
                                 style="@style/Cm.Heading"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Call Recording" />
+                                android:text="Call recording" />
 
                             <TextView
                                 android:id="@+id/recordingSummaryText"
                                 style="@style/Cm.Muted"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="1dp"
+                                android:layout_marginTop="2dp"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -1525,8 +1420,8 @@
                         style="@style/Cm.Muted"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:text="Records two-way audio (caller + AI) for AI calls and Mic Test sessions locally as WAV files. Ensure you follow local call-recording consent laws."
+                        android:layout_marginTop="8dp"
+                        android:text="Saves two-way WAV audio on this device. Follow local recording consent laws."
                         android:textSize="12sp" />
 
                     <Button
@@ -1540,13 +1435,18 @@
                         android:textSize="13sp" />
                 </LinearLayout>
 
-                <!-- Zero-Latency Business Knowledge Base -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="24dp"
+                    android:background="@color/line" />
+
+                <!-- Knowledge Base -->
                 <LinearLayout
-                    style="@style/Cm.Panel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:elevation="2dp">
+                    android:layout_marginTop="24dp"
+                    android:orientation="vertical">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -1554,25 +1454,17 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <FrameLayout
-                            android:layout_width="38dp"
-                            android:layout_height="38dp"
-                            android:background="@drawable/bg_step_icon">
-
-                            <ImageView
-                                android:layout_width="18dp"
-                                android:layout_height="18dp"
-                                android:layout_gravity="center"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_doc"
-                                android:tint="@color/accent" />
-                        </FrameLayout>
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_doc"
+                            android:tint="@color/muted" />
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="12dp"
-                            android:layout_marginEnd="8dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -1580,39 +1472,25 @@
                                 style="@style/Cm.Heading"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Business Knowledge Base" />
+                                android:text="Knowledge base" />
 
                             <TextView
                                 android:id="@+id/knowledgeSummaryText"
                                 style="@style/Cm.Muted"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="1dp"
-                                android:text="0 docs · ~0 / 60,000 tokens in ground memory"
+                                android:layout_marginTop="2dp"
+                                android:text="0 docs, ~0 / 60,000 tokens"
                                 android:textSize="12sp" />
                         </LinearLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/bg_step_icon"
-                            android:fontFamily="sans-serif-medium"
-                            android:letterSpacing="0.05"
-                            android:paddingStart="8dp"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="4dp"
-                            android:text="0-MS"
-                            android:textColor="@color/accent"
-                            android:textSize="10sp" />
                     </LinearLayout>
 
                     <ProgressBar
                         android:id="@+id/knowledgeBudgetBar"
                         style="?android:attr/progressBarStyleHorizontal"
                         android:layout_width="match_parent"
-                        android:layout_height="6dp"
-                        android:layout_marginTop="10dp"
+                        android:layout_height="4dp"
+                        android:layout_marginTop="12dp"
                         android:max="100"
                         android:progress="0"
                         android:progressDrawable="@drawable/bg_progress_horizontal" />
@@ -1622,25 +1500,24 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Upload .pdf, .docx, .txt, .md, .csv, or .json files. Text is extracted, tokenized, and injected directly into Gemini Live's system context for pricing, policies, menus, and support answers with zero vector DB lookup latency."
+                        android:text="Upload .pdf, .docx, .txt, .md, .csv, or .json files to include directly in call context."
                         android:textSize="12sp" />
 
                     <Button
                         android:id="@+id/uploadKnowledgeButton"
-                        style="@style/Cm.Button.Ai"
+                        style="@style/Cm.Button"
                         android:layout_width="match_parent"
-                        android:layout_height="42dp"
+                        android:layout_height="48dp"
                         android:layout_marginTop="12dp"
-                        android:minHeight="42dp"
-                        android:text="Upload Document"
-                        android:textSize="13sp" />
+                        android:text="Upload"
+                        android:textSize="14sp" />
 
                     <LinearLayout
                         android:id="@+id/knowledgeLoadingRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:background="@drawable/bg_hero_card"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_status_tile"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
                         android:paddingStart="12dp"
@@ -1651,17 +1528,17 @@
 
                         <com.callmind.ai.ui.VoicePulseView
                             android:id="@+id/knowledgeLoadingWave"
-                            android:layout_width="30dp"
-                            android:layout_height="22dp" />
+                            android:layout_width="32dp"
+                            android:layout_height="24dp" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
+                            android:layout_marginStart="12dp"
                             android:fontFamily="sans-serif-medium"
-                            android:text="Extracting &amp; tokenizing into ground memory..."
-                            android:textColor="@color/hero_ink"
-                            android:textSize="12sp" />
+                            android:text="Extracting document..."
+                            android:textColor="@color/ink"
+                            android:textSize="13sp" />
                     </LinearLayout>
 
                     <TextView
@@ -1671,56 +1548,57 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
                         android:gravity="center"
-                        android:text="No business documents loaded yet."
+                        android:text="No documents loaded."
                         android:textSize="12sp" />
 
                     <LinearLayout
                         android:id="@+id/knowledgeDocsContainer"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="8dp"
                         android:orientation="vertical" />
                 </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="24dp"
+                    android:background="@color/line" />
 
                 <Button
                     android:id="@+id/restartAudioButton"
                     style="@style/Cm.Button"
                     android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:layout_marginTop="14dp"
-                    android:minHeight="44dp"
-                    android:text="Restart call-audio helper"
-                    android:textSize="13sp" />
+                    android:layout_height="48dp"
+                    android:layout_marginTop="24dp"
+                    android:text="Restart audio helper"
+                    android:textSize="14sp" />
 
                 <Button
                     android:id="@+id/saveSettingsButton"
                     style="@style/Cm.Button.Ai"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:layout_marginTop="12dp"
-                    android:text="Save Settings"
-                    android:textSize="15sp" />
+                    android:layout_height="48dp"
+                    android:layout_marginTop="8dp"
+                    android:text="Save"
+                    android:textSize="14sp" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
 
-    <!-- Floating Pill Navigation Dock (Call / Studio / Logs / Config) -->
+    <!-- Docked Bottom Navigation Bar (Call / Studio / Logs / Config) -->
     <LinearLayout
         android:id="@+id/navDock"
         android:layout_width="match_parent"
-        android:layout_height="66dp"
+        android:layout_height="64dp"
         android:layout_gravity="bottom"
-        android:layout_marginStart="14dp"
-        android:layout_marginEnd="14dp"
-        android:layout_marginBottom="12dp"
         android:background="@drawable/bg_nav_dock"
-        android:elevation="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="6dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="6dp"
-        android:paddingBottom="6dp">
+        android:paddingStart="8dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="8dp">
 
         <LinearLayout
             android:id="@+id/navCall"
@@ -1733,8 +1611,8 @@
 
             <ImageView
                 android:id="@+id/navCallIcon"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_call"
                 android:tint="@color/nav_active_text" />
@@ -1743,7 +1621,7 @@
                 android:id="@+id/navCallLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="4dp"
                 android:fontFamily="sans-serif-medium"
                 android:text="Call"
                 android:textColor="@color/nav_active_text"
@@ -1760,8 +1638,8 @@
 
             <ImageView
                 android:id="@+id/navStudioIcon"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_studio"
                 android:tint="@color/muted" />
@@ -1770,7 +1648,7 @@
                 android:id="@+id/navStudioLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="4dp"
                 android:fontFamily="sans-serif-medium"
                 android:text="Studio"
                 android:textColor="@color/muted"
@@ -1787,8 +1665,8 @@
 
             <ImageView
                 android:id="@+id/navHistoryIcon"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_history"
                 android:tint="@color/muted" />
@@ -1797,7 +1675,7 @@
                 android:id="@+id/navHistoryLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="4dp"
                 android:fontFamily="sans-serif-medium"
                 android:text="Logs"
                 android:textColor="@color/muted"
@@ -1814,8 +1692,8 @@
 
             <ImageView
                 android:id="@+id/navSettingsIcon"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_settings"
                 android:tint="@color/muted" />
@@ -1824,7 +1702,7 @@
                 android:id="@+id/navSettingsLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="4dp"
                 android:fontFamily="sans-serif-medium"
                 android:text="Config"
                 android:textColor="@color/muted"

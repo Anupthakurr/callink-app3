@@ -40,7 +40,7 @@ class ContactsActivity : Activity() {
 
     private lateinit var countText: TextView
     private lateinit var searchInput: EditText
-    private lateinit var clearSearch: TextView
+    private lateinit var clearSearch: ImageView
     private lateinit var filterAll: TextView
     private lateinit var filterStarred: TextView
     private lateinit var filterRecents: TextView
@@ -93,7 +93,7 @@ class ContactsActivity : Activity() {
                     holder.star.visibility = View.GONE
                     bindSpamBadge(holder.spamBadge, isSpam = true)
                     val time = PhoneContacts.formatRecentTime(item.lastTimestampMs)
-                    holder.number.text = if (time.isNotEmpty()) "${item.number} · $time" else item.number
+                    holder.number.text = if (time.isNotEmpty()) "${item.number}, $time" else item.number
                     holder.number.setTextColor(getColor(R.color.bad))
                     bindSpamButton(holder.spamButton, item.name, item.number, isSpam = true)
                     holder.aiButton.setOnClickListener { showAiCallDialog(item.name, item.number) }
@@ -102,23 +102,23 @@ class ContactsActivity : Activity() {
                 FilterMode.RECENTS -> {
                     val entry = visibleRecents[position]
                     bindAvatar(holder, entry.name, entry.photoUri)
-                    holder.name.text = if (entry.isAiCall) "${entry.name} · AI" else entry.name
+                    holder.name.text = if (entry.isAiCall) "${entry.name} (AI)" else entry.name
                     holder.star.visibility = View.GONE
                     val flagged = SpamClassifier.isSpam(entry.number, blockedKeys)
                     bindSpamBadge(holder.spamBadge, isSpam = flagged)
-                    val arrow = when (entry.callType) {
-                        "incoming" -> "↙ In"
-                        "missed" -> "✕ Missed"
-                        "rejected" -> "✕ Declined"
-                        else -> "↗ Out"
+                    val direction = when (entry.callType) {
+                        "incoming" -> "In"
+                        "missed" -> "Missed"
+                        "rejected" -> "Declined"
+                        else -> "Out"
                     }
                     val dur = PhoneContacts.formatCallDuration(entry.durationSec)
                     val time = PhoneContacts.formatRecentTime(entry.timestampMs)
                     holder.number.text = buildString {
-                        append(arrow)
-                        if (time.isNotEmpty()) append(" · ").append(time)
-                        if (dur.isNotEmpty()) append(" · ").append(dur)
-                        if (entry.name != entry.number) append(" · ").append(entry.number)
+                        append(direction)
+                        if (time.isNotEmpty()) append(", ").append(time)
+                        if (dur.isNotEmpty()) append(", ").append(dur)
+                        if (entry.name != entry.number) append(", ").append(entry.number)
                     }
                     holder.number.setTextColor(
                         getColor(
@@ -136,7 +136,7 @@ class ContactsActivity : Activity() {
                     holder.star.visibility = if (entry.starred) View.VISIBLE else View.GONE
                     val flagged = SpamClassifier.isSpam(entry.number, blockedKeys)
                     bindSpamBadge(holder.spamBadge, isSpam = flagged)
-                    holder.number.text = "${entry.number} · ${entry.label}"
+                    holder.number.text = "${entry.number}, ${entry.label}"
                     holder.number.setTextColor(getColor(if (flagged) R.color.bad else R.color.muted))
                     bindSpamButton(holder.spamButton, entry.name, entry.number, isSpam = flagged)
                     holder.aiButton.setOnClickListener { showAiCallDialog(entry.name, entry.number) }
@@ -150,7 +150,7 @@ class ContactsActivity : Activity() {
     private fun bindSpamBadge(badge: TextView, isSpam: Boolean) {
         if (isSpam) {
             badge.visibility = View.VISIBLE
-            badge.text = "SPAM"
+            badge.text = "Spam"
             badge.setTextColor(getColor(R.color.bad))
             badge.setBackgroundResource(R.drawable.bg_chip)
             badge.backgroundTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.bad_bg))
@@ -160,15 +160,15 @@ class ContactsActivity : Activity() {
     }
 
     private fun bindSpamButton(btn: Button, name: String, number: String, isSpam: Boolean) {
-        btn.text = if (isSpam) "Not Spam" else "Mark Spam"
+        btn.text = if (isSpam) "Not spam" else "Mark spam"
         btn.setTextColor(getColor(if (isSpam) R.color.live_text else R.color.bad))
         btn.setOnClickListener {
             if (isSpam) {
                 SpamClassifier.unmarkSpam(this, number)
-                toast("Removed $name from Spam")
+                toast("Removed $name from spam")
             } else {
                 SpamClassifier.markSpam(this, number)
-                toast("Marked $name as Spam")
+                toast("Marked $name as spam")
             }
             refreshSpamListOnly()
         }
@@ -194,7 +194,7 @@ class ContactsActivity : Activity() {
         val avatarImage: ImageView = root.findViewById(R.id.contactAvatarImage)
         val name: TextView = root.findViewById(R.id.contactNameText)
         val spamBadge: TextView = root.findViewById(R.id.contactSpamBadge)
-        val star: TextView = root.findViewById(R.id.contactStarBadge)
+        val star: ImageView = root.findViewById(R.id.contactStarBadge)
         val number: TextView = root.findViewById(R.id.contactNumberText)
         val aiButton: Button = root.findViewById(R.id.contactAiCallButton)
         val manualButton: Button = root.findViewById(R.id.contactManualCallButton)
@@ -368,7 +368,7 @@ class ContactsActivity : Activity() {
         ).forEach { (view, selected) ->
             view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
             val textColor = when {
-                selected -> R.color.hero_ink
+                selected -> R.color.accent
                 view === filterSpam -> R.color.bad
                 else -> R.color.ink
             }
@@ -401,7 +401,7 @@ class ContactsActivity : Activity() {
                 else -> "${allSpam.size} spam numbers"
             }
             emptyText.text = if (allSpam.isEmpty()) {
-                "No numbers marked as spam yet.\nTap Mark Spam on any contact or call."
+                "No numbers marked as spam yet.\nTap Mark spam on any contact or call."
             } else {
                 "No spam numbers match \"$q\"."
             }
@@ -461,16 +461,16 @@ class ContactsActivity : Activity() {
         }
         AlertDialog.Builder(this, R.style.Cm_Dialog)
             .setTitle("Add spam number")
-            .setMessage("Saved locally on this phone and badged across Contacts & Call History.")
+            .setMessage("Saved locally on this phone and badged across Contacts and Call history.")
             .setView(box)
-            .setPositiveButton("Mark Spam") { _, _ ->
+            .setPositiveButton("Mark spam") { _, _ ->
                 val raw = input.text.toString().trim()
                 if (SpamClassifier.matchKey(raw).isEmpty()) {
                     toast("Enter a valid phone number")
                 } else {
                     SpamClassifier.markSpam(this, raw)
                     refreshSpamListOnly()
-                    toast("Marked $raw as Spam")
+                    toast("Marked $raw as spam")
                 }
             }
             .setNegativeButton("Cancel", null)
@@ -484,7 +484,7 @@ class ContactsActivity : Activity() {
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(10), dp(20), dp(4))
+            setPadding(dp(16), dp(8), dp(16), dp(4))
         }
         val input = EditText(this).apply {
             setBackgroundResource(R.drawable.bg_field)
@@ -492,7 +492,7 @@ class ContactsActivity : Activity() {
             textSize = 14f
             setTextColor(getColor(R.color.ink))
             setHintTextColor(getColor(R.color.hint))
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             minLines = 2
             maxLines = 4
             val existingGoal = intent.getStringExtra(EXTRA_INITIAL_GOAL).orEmpty()
@@ -500,7 +500,7 @@ class ContactsActivity : Activity() {
         }
         val presets = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(10), 0, 0)
+            setPadding(0, dp(12), 0, 0)
         }
         listOf(
             "Book table" to "Ask to book a table for 2 tonight at 8 PM and confirm the booking.",
@@ -509,14 +509,14 @@ class ContactsActivity : Activity() {
         ).forEach { (label, prompt) ->
             val chip = TextView(this).apply {
                 text = label
-                textSize = 11f
+                textSize = 12f
                 setBackgroundResource(R.drawable.bg_chip)
                 setTextColor(getColor(R.color.ink))
-                setPadding(dp(10), dp(6), dp(10), dp(6))
+                setPadding(dp(12), dp(8), dp(12), dp(8))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { marginEnd = dp(6) }
+                ).apply { marginEnd = dp(8) }
                 setOnClickListener { input.setText(prompt) }
             }
             presets.addView(chip)
@@ -525,10 +525,10 @@ class ContactsActivity : Activity() {
         box.addView(presets)
 
         AlertDialog.Builder(this, R.style.Cm_Dialog)
-            .setTitle("AI Call · $name")
+            .setTitle("AI call: $name")
             .setMessage(number)
             .setView(box)
-            .setPositiveButton("Start AI Call") { _, _ ->
+            .setPositiveButton("Start AI call") { _, _ ->
                 val goal = input.text.toString().trim().takeIf { it.isNotEmpty() }
                 placeContactCall(number, useAi = true, goal = goal)
             }

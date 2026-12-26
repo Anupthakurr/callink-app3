@@ -54,16 +54,17 @@ class CallDetailActivity : Activity() {
         findViewById<TextView>(R.id.detailNumber).text = call.remoteNumber
         findViewById<TextView>(R.id.detailMeta).text = buildString {
             append(call.direction.replaceFirstChar { it.uppercase() })
-            append(" · ").append(call.mode.uppercase())
-            append(" · ").append(call.state)
+            val modeLabel = if (call.mode.equals("ai", ignoreCase = true)) "AI" else call.mode.replaceFirstChar { it.uppercase() }
+            append(", ").append(modeLabel)
+            append(", ").append(call.state)
             append("\n").append(call.createdAt)
-            if (!call.disconnectCause.isNullOrBlank()) append(" · ").append(call.disconnectCause)
+            if (!call.disconnectCause.isNullOrBlank()) append(", ").append(call.disconnectCause)
         }
 
         val promptView = findViewById<TextView>(R.id.detailPrompt)
         if (!call.prompt.isNullOrBlank()) {
             promptView.visibility = View.VISIBLE
-            promptView.text = "AI Goal: ${call.prompt}"
+            promptView.text = "AI goal: ${call.prompt}"
         }
 
         // Inline call recording player
@@ -77,7 +78,7 @@ class CallDetailActivity : Activity() {
             recordingDurationMs = call.recordingDurationMs
             recordingPanel.visibility = View.VISIBLE
             findViewById<TextView>(R.id.recordingMetaText).text =
-                "${CallRecorder.formatDuration(recordingDurationMs)} · ${CallRecorder.formatSize(size)}"
+                "${CallRecorder.formatDuration(recordingDurationMs)}, ${CallRecorder.formatSize(size)}"
             seekBar.max = recordingDurationMs.toInt().coerceAtLeast(1)
             timeText.text = "0:00 / ${CallRecorder.formatDuration(recordingDurationMs)}"
             findViewById<View>(R.id.detailPlayButton).setOnClickListener {
@@ -115,7 +116,7 @@ class CallDetailActivity : Activity() {
                 if (!msg.callerName.isNullOrBlank()) append("Person: ").append(msg.callerName).append("\n")
                 if (!msg.reason.isNullOrBlank()) append(msg.reason).append("\n")
                 if (!msg.callbackNumber.isNullOrBlank()) append("Callback: ").append(msg.callbackNumber).append("\n")
-                append("Urgency: ").append(msg.urgency.uppercase())
+                append("Urgency: ").append(msg.urgency.replaceFirstChar { it.uppercase() })
             }.trim()
         }
 

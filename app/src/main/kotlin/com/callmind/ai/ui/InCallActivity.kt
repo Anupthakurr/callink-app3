@@ -67,7 +67,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
         setContentView(R.layout.activity_in_call)
         findViewById<View>(R.id.root).setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars())
-            view.setPadding(dp(20) + bars.left, dp(28) + bars.top, dp(20) + bars.right, dp(24) + bars.bottom)
+            view.setPadding(dp(16) + bars.left, dp(24) + bars.top, dp(16) + bars.right, dp(24) + bars.bottom)
             insets
         }
 
@@ -113,7 +113,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
                 CallMindBackend.stopAiTakeOver(entry.callId)
             } else {
                 CallMindBackend.answerWithAi(entry.callId) { res ->
-                    if (!res.ok) toast(res.error ?: "Add your Gemini API key in Settings")
+                    if (!res.ok) toast(res.error ?: "Add your Gemini API key in Config")
                 }
             }
         }
@@ -257,7 +257,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
     private fun buildKeypad() {
         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#").forEach { digit ->
             keypad.addView(
-                Button(this, null, 0, R.style.Cm_Button_InCallGhost).apply {
+                Button(this, null, 0, R.style.Cm_Button).apply {
                     text = digit
                     textSize = 20f
                     setOnClickListener {
@@ -267,8 +267,8 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
                 },
                 GridLayout.LayoutParams().apply {
                     width = dp(72)
-                    height = dp(52)
-                    setMargins(dp(6), dp(6), dp(6), dp(6))
+                    height = dp(48)
+                    setMargins(dp(4), dp(4), dp(4), dp(4))
                 },
             )
         }
@@ -284,8 +284,8 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
 
         if (entry == null && testId != null) {
             if (testStartedAtMs == 0L) testStartedAtMs = System.currentTimeMillis()
-            numberText.text = "Test AI Call"
-            stateText.text = "Mic & Speaker Test (no SIM)"
+            numberText.text = "Test AI call"
+            stateText.text = "Mic and speaker test (no SIM)"
             stateDot.backgroundTintList = ColorStateList.valueOf(getColor(R.color.live))
             simPickerPanel.visibility = View.GONE
             ringingRow.visibility = View.GONE
@@ -309,7 +309,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
             Call.STATE_SELECT_PHONE_ACCOUNT -> R.color.ring to "Select SIM to call"
             Call.STATE_RINGING -> R.color.ring to "Incoming call"
             Call.STATE_DIALING, Call.STATE_CONNECTING -> R.color.ring to (if (aiActive) "Dialing (AI)..." else "Calling...")
-            Call.STATE_AUDIO_PROCESSING -> R.color.live to "AI on call (phone silent)"
+            Call.STATE_AUDIO_PROCESSING -> R.color.live to "AI on call, phone silent"
             Call.STATE_ACTIVE -> R.color.live to (if (aiActive) "On call (AI)" else "On call")
             Call.STATE_HOLDING -> R.color.muted to "On hold"
             Call.STATE_DISCONNECTING, Call.STATE_DISCONNECTED -> R.color.muted to "Call ended"
@@ -380,7 +380,7 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
         val matches = live.callId == callId
         if (!matches && !showWhenActive) {
             aiStatusBanner.visibility = View.GONE
-            TranscriptRenderer.render(this, transcriptContainer, emptyList(), "", darkSurface = true)
+            TranscriptRenderer.render(this, transcriptContainer, emptyList(), "", darkSurface = false)
             stopOrbPulse()
             return
         }
@@ -388,10 +388,10 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
         val status = if (matches) live.status else "waiting"
         val audio = if (matches) live.audioStatus else "idle"
         aiStatusText.text = when {
-            status == "live" -> "Gemini Live connected · audio $audio"
-            status == "connecting" -> "Connecting to Gemini Live · audio $audio"
+            status == "live" -> "Gemini Live connected, audio $audio"
+            status == "connecting" -> "Connecting to Gemini Live, audio $audio"
             status == "reconnecting" -> "Reconnecting AI after network change..."
-            status == "waiting" -> "AI ready · waiting for call to answer"
+            status == "waiting" -> "AI ready, waiting for answer"
             status == "error" -> "AI error"
             status == "ended" -> "AI session ended"
             else -> "AI status: $status"
@@ -402,8 +402,8 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
 
         val lines = if (matches) live.transcript else CallMindBackend.getTranscript(callId)
         val emptyMsg = if (status == "live") "Listening... live transcript will appear here." else ""
-        TranscriptRenderer.render(this, transcriptContainer, lines, emptyMsg, darkSurface = true)
-        if (status == "live" || status == "connecting") startOrbPulse() else stopOrbPulse()
+        TranscriptRenderer.render(this, transcriptContainer, lines, emptyMsg, darkSurface = false)
+        stopOrbPulse()
         transcriptScroll.post { transcriptScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
