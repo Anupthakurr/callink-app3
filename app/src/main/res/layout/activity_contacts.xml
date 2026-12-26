@@ -21,12 +21,11 @@
 
         <Button
             android:id="@+id/contactsBackButton"
-            style="@style/Cm.Button"
+            style="@style/Cm.Button.Tonal"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:minHeight="40dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:layout_height="@dimen/touch_min"
+            android:paddingStart="@dimen/space_4"
+            android:paddingEnd="@dimen/space_4"
             android:text="Back"
             android:textSize="13sp" />
 
@@ -120,57 +119,57 @@
             <TextView
                 android:id="@+id/contactsFilterAll"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
+                android:layout_height="40dp"
                 android:background="@drawable/bg_chip_selected"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
+                android:paddingStart="@dimen/space_4"
+                android:paddingEnd="@dimen/space_4"
                 android:text="All"
                 android:textColor="@color/accent"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/contactsFilterStarred"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_chip"
+                android:layout_height="40dp"
+                android:layout_marginStart="@dimen/space_2"
+                android:background="@drawable/bg_chip_tonal"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
+                android:paddingStart="@dimen/space_4"
+                android:paddingEnd="@dimen/space_4"
                 android:text="Starred"
                 android:textColor="@color/ink"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/contactsFilterRecents"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_chip"
+                android:layout_height="40dp"
+                android:layout_marginStart="@dimen/space_2"
+                android:background="@drawable/bg_chip_tonal"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
+                android:paddingStart="@dimen/space_4"
+                android:paddingEnd="@dimen/space_4"
                 android:text="Call history"
                 android:textColor="@color/ink"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/contactsFilterSpam"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_chip"
+                android:layout_height="40dp"
+                android:layout_marginStart="@dimen/space_2"
+                android:background="@drawable/bg_chip_tonal"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
+                android:paddingStart="@dimen/space_4"
+                android:paddingEnd="@dimen/space_4"
                 android:text="Spam"
                 android:textColor="@color/bad"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
         </LinearLayout>
     </HorizontalScrollView>
 
@@ -223,13 +222,12 @@
             android:id="@+id/contactsAddSpamButton"
             style="@style/Cm.Button"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:minHeight="40dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:layout_height="@dimen/touch_min"
+            android:paddingStart="@dimen/space_4"
+            android:paddingEnd="@dimen/space_4"
             android:text="Add"
             android:textColor="@color/bad"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
     </LinearLayout>
 
     <!-- Optional Call Log Permission Banner (shown in Call history if READ_CALL_LOG not granted) -->
@@ -255,14 +253,13 @@
 
         <Button
             android:id="@+id/contactsGrantCallLogButton"
-            style="@style/Cm.Button"
+            style="@style/Cm.Button.Tonal"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:minHeight="40dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:layout_height="@dimen/touch_min"
+            android:paddingStart="@dimen/space_4"
+            android:paddingEnd="@dimen/space_4"
             android:text="Allow"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
     </LinearLayout>
 
     <!-- Permission Prompt -->

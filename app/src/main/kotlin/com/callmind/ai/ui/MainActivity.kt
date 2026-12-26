@@ -25,13 +25,16 @@ import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -106,12 +109,16 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private lateinit var backendDot: View
     private lateinit var backendStatusText: TextView
     private lateinit var activeCallPill: Button
+    private lateinit var statusSummaryRow: View
+    private lateinit var statusSummaryDivider: View
     private lateinit var tileDialerText: TextView
     private lateinit var tileAudioText: TextView
     private lateinit var tileAiText: TextView
     private lateinit var setupProgressLabel: TextView
     private lateinit var setupProgressBar: ProgressBar
 
+    private lateinit var mainScroll: View
+    private lateinit var navDock: View
     private lateinit var tabCall: View
     private lateinit var tabStudio: View
     private lateinit var tabHistory: View
@@ -120,6 +127,10 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private lateinit var navStudio: View
     private lateinit var navHistory: View
     private lateinit var navSettings: View
+    private lateinit var navCallIndicator: View
+    private lateinit var navStudioIndicator: View
+    private lateinit var navHistoryIndicator: View
+    private lateinit var navSettingsIndicator: View
     private lateinit var navCallIcon: ImageView
     private lateinit var navStudioIcon: ImageView
     private lateinit var navHistoryIcon: ImageView
@@ -177,6 +188,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     }
 
     private lateinit var setupReadyBar: View
+    private lateinit var setupReadyDivider: View
     private lateinit var setupPanel: View
     private lateinit var stepRole: Step
     private lateinit var stepAudio: Step
@@ -184,11 +196,21 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private lateinit var stepBattery: Step
 
     private lateinit var numberInput: EditText
+    private lateinit var toggleDialpadButton: View
+    private lateinit var toggleDialpadIcon: ImageView
+    private lateinit var dialpadPanel: View
+    private lateinit var dialpadGrid: GridLayout
     private lateinit var selectedContactText: TextView
     private lateinit var callGoalInput: EditText
     private lateinit var goalPresetRow: LinearLayout
     private lateinit var autoAnswerSummary: TextView
     private lateinit var homeAutoAnswerSwitch: Switch
+    private lateinit var homeRecentCallsEmpty: TextView
+    private lateinit var homeRecentCallsContainer: LinearLayout
+    private lateinit var themeModeSystem: TextView
+    private lateinit var themeModeLight: TextView
+    private lateinit var themeModeDark: TextView
+    private var dialpadOpen = false
 
     private lateinit var filterAll: TextView
     private lateinit var filterAi: TextView
@@ -239,7 +261,17 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         }
     }
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(ThemeHelper.wrapContext(newBase))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_ACTIVE_TAB, currentTab.name)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeHelper.applySaved(this)
         super.onCreate(savedInstanceState)
         val integrity = AppSecurity.check(this)
         if (!BuildConfig.DEBUG && integrity.tampered) {
@@ -253,13 +285,19 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         }
         CallMindBackend.initialize(this)
         LocalBackendService.start(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+        }
         setContentView(R.layout.activity_main)
         bindViews()
         populateSettingsFields()
         applyDialIntent(intent)
         val openedFromNotification = applyOpenTabIntent(intent)
+        val restoredTab = savedInstanceState?.getString(STATE_ACTIVE_TAB)?.let {
+            runCatching { Tab.valueOf(it) }.getOrNull()
+        }
         if (!openedFromNotification) {
-            selectTab(Tab.CALL)
+            selectTab(restoredTab ?: Tab.CALL)
         }
         if (savedInstanceState == null && intent.action != Intent.ACTION_DIAL && !openedFromNotification) {
             playLaunchAnimation()
@@ -293,6 +331,8 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         renderHeader()
         renderSetup()
         renderAutoAnswerSummary()
+        renderHomeRecentCalls()
+        renderAppearancePicker()
         renderHistory()
         renderRecordingSummary()
         renderKnowledgeBase()
@@ -330,6 +370,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         renderHeader()
         renderSetup()
         renderAutoAnswerSummary()
+        renderHomeRecentCalls()
         renderRecordingSummary()
         renderKnowledgeBase()
         renderStudio()
@@ -341,9 +382,23 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     }
 
     private fun bindViews() {
+        mainScroll = findViewById(R.id.mainScroll)
+        navDock = findViewById(R.id.navDock)
         findViewById<View>(R.id.contentHost).setOnApplyWindowInsetsListener { view, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            val sysBars = insets.getInsets(WindowInsets.Type.systemBars())
+            val imeInsets = insets.getInsets(WindowInsets.Type.ime())
+            val imeVisible = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                insets.isVisible(WindowInsets.Type.ime())
+            } else {
+                imeInsets.bottom > sysBars.bottom + dp(48)
+            }
+            view.setPadding(sysBars.left, sysBars.top, sysBars.right, if (imeVisible) imeInsets.bottom else 0)
+            navDock.visibility = if (imeVisible) View.GONE else View.VISIBLE
+            navDock.setPadding(dp(8), dp(8), dp(8), dp(8) + sysBars.bottom)
+            navDock.layoutParams = navDock.layoutParams.apply {
+                height = dp(68) + sysBars.bottom
+            }
+            mainScroll.setPadding(0, 0, 0, if (imeVisible) dp(24) else dp(88) + sysBars.bottom)
             insets
         }
         launchOverlay = findViewById(R.id.launchOverlay)
@@ -353,6 +408,8 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         backendDot = findViewById(R.id.backendDot)
         backendStatusText = findViewById(R.id.backendStatusText)
         activeCallPill = findViewById(R.id.activeCallPill)
+        statusSummaryRow = findViewById(R.id.statusSummaryRow)
+        statusSummaryDivider = findViewById(R.id.statusSummaryDivider)
         tileDialerText = findViewById(R.id.tileDialerText)
         tileAudioText = findViewById(R.id.tileAudioText)
         tileAiText = findViewById(R.id.tileAiText)
@@ -374,6 +431,10 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         navStudio = findViewById(R.id.navStudio)
         navHistory = findViewById(R.id.navHistory)
         navSettings = findViewById(R.id.navSettings)
+        navCallIndicator = findViewById(R.id.navCallIndicator)
+        navStudioIndicator = findViewById(R.id.navStudioIndicator)
+        navHistoryIndicator = findViewById(R.id.navHistoryIndicator)
+        navSettingsIndicator = findViewById(R.id.navSettingsIndicator)
         navCallIcon = findViewById(R.id.navCallIcon)
         navStudioIcon = findViewById(R.id.navStudioIcon)
         navHistoryIcon = findViewById(R.id.navHistoryIcon)
@@ -382,19 +443,22 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         navStudioLabel = findViewById(R.id.navStudioLabel)
         navHistoryLabel = findViewById(R.id.navHistoryLabel)
         navSettingsLabel = findViewById(R.id.navSettingsLabel)
-        navCall.setOnClickListener { selectTab(Tab.CALL) }
-        navStudio.setOnClickListener { selectTab(Tab.STUDIO) }
-        navHistory.setOnClickListener { selectTab(Tab.HISTORY) }
-        navSettings.setOnClickListener { selectTab(Tab.SETTINGS) }
+        navCall.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(Tab.CALL) }
+        navStudio.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(Tab.STUDIO) }
+        navHistory.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(Tab.HISTORY) }
+        navSettings.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(Tab.SETTINGS) }
 
         bindStudioViews()
 
         setupReadyBar = findViewById(R.id.setupReadyBar)
+        setupReadyDivider = findViewById(R.id.setupReadyDivider)
         setupPanel = findViewById(R.id.setupPanel)
-        findViewById<View>(R.id.toggleSetupText).setOnClickListener {
+        val toggleSetup = {
             setupExpandedOverride = !setupExpandedOverride
             renderSetup()
         }
+        setupReadyBar.setOnClickListener { toggleSetup() }
+        findViewById<View>(R.id.toggleSetupText).setOnClickListener { toggleSetup() }
         stepRole = Step(findViewById(R.id.stepRole), R.drawable.ic_call, "Default phone app")
         stepAudio = Step(findViewById(R.id.stepAudio), R.drawable.ic_wave, "Call audio helper")
         stepGemini = Step(findViewById(R.id.stepGemini), R.drawable.ic_spark, "Gemini Live API key")
@@ -408,6 +472,27 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         stepBattery.action.setOnClickListener { requestBatteryExemption() }
 
         numberInput = findViewById(R.id.numberInput)
+        toggleDialpadButton = findViewById(R.id.toggleDialpadButton)
+        toggleDialpadIcon = findViewById(R.id.toggleDialpadIcon)
+        dialpadPanel = findViewById(R.id.dialpadPanel)
+        dialpadGrid = findViewById(R.id.dialpadGrid)
+        buildDialpad()
+        toggleDialpadButton.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            setDialpadOpen(!dialpadOpen)
+        }
+        findViewById<View>(R.id.dialpadBackspace).apply {
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                deleteDialpadDigit()
+            }
+            setOnLongClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                numberInput.setText("")
+                selectedContactText.visibility = View.GONE
+                true
+            }
+        }
         selectedContactText = findViewById(R.id.selectedContactText)
         findViewById<View>(R.id.openContactsButton).setOnClickListener {
             val intent = Intent(this, ContactsActivity::class.java)
@@ -420,14 +505,35 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         buildGoalPresets()
 
         findViewById<Button>(R.id.aiCallButton).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
             requestOrPlaceCall(numberInput.text.toString(), useAi = true)
         }
         findViewById<Button>(R.id.manualCallButton).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             requestOrPlaceCall(numberInput.text.toString(), useAi = false)
         }
-        findViewById<Button>(R.id.testAiButton).setOnClickListener { requestOrStartTestAi() }
+        findViewById<Button>(R.id.testAiButton).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            requestOrStartTestAi()
+        }
 
+        findViewById<View>(R.id.homeAutoAnswerRow).setOnClickListener {
+            homeAutoAnswerSwitch.toggle()
+        }
         autoAnswerSummary = findViewById(R.id.autoAnswerSummary)
+        homeRecentCallsEmpty = findViewById(R.id.homeRecentCallsEmpty)
+        homeRecentCallsContainer = findViewById(R.id.homeRecentCallsContainer)
+        findViewById<View>(R.id.homeSeeAllCalls).setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            selectTab(Tab.HISTORY)
+        }
+        themeModeSystem = findViewById(R.id.themeModeSystem)
+        themeModeLight = findViewById(R.id.themeModeLight)
+        themeModeDark = findViewById(R.id.themeModeDark)
+        themeModeSystem.setOnClickListener { chooseAppearance(ThemeHelper.MODE_SYSTEM, it) }
+        themeModeLight.setOnClickListener { chooseAppearance(ThemeHelper.MODE_LIGHT, it) }
+        themeModeDark.setOnClickListener { chooseAppearance(ThemeHelper.MODE_DARK, it) }
+        renderAppearancePicker()
         homeAutoAnswerSwitch = findViewById(R.id.homeAutoAnswerSwitch)
         homeAutoAnswerSwitch.setOnCheckedChangeListener { _, checked ->
             if (bindingSwitches) return@setOnCheckedChangeListener
@@ -558,33 +664,154 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         }
     }
 
+    private fun buildDialpad() {
+        dialpadGrid.removeAllViews()
+        val keys = listOf(
+            "1" to "", "2" to "ABC", "3" to "DEF",
+            "4" to "GHI", "5" to "JKL", "6" to "MNO",
+            "7" to "PQRS", "8" to "TUV", "9" to "WXYZ",
+            "*" to "", "0" to "+", "#" to "",
+        )
+        keys.forEachIndexed { idx, (digit, letters) ->
+            val col = idx % 3
+            val row = idx / 3
+            val key = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setBackgroundResource(R.drawable.bg_dial_key)
+                isClickable = true
+                isFocusable = true
+                contentDescription = if (letters.isNotEmpty()) "$digit $letters" else digit
+                addView(
+                    TextView(this@MainActivity).apply {
+                        text = digit
+                        textSize = 22f
+                        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                        setTextColor(getColor(R.color.ink))
+                    },
+                )
+                if (letters.isNotEmpty()) {
+                    addView(
+                        TextView(this@MainActivity).apply {
+                            text = letters
+                            textSize = 10f
+                            letterSpacing = 0.08f
+                            setTextColor(getColor(R.color.muted))
+                        },
+                    )
+                }
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    insertDialpadChar(digit)
+                }
+                if (digit == "0") {
+                    setOnLongClickListener {
+                        it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        insertDialpadChar("+")
+                        true
+                    }
+                }
+            }
+            val params = GridLayout.LayoutParams(
+                GridLayout.spec(row, 1f),
+                GridLayout.spec(col, 1f),
+            ).apply {
+                width = 0
+                height = dp(56)
+                setMargins(
+                    if (col == 0) 0 else dp(4),
+                    if (row == 0) 0 else dp(8),
+                    if (col == 2) 0 else dp(4),
+                    0,
+                )
+            }
+            dialpadGrid.addView(key, params)
+        }
+    }
+
+    private fun setDialpadOpen(open: Boolean) {
+        dialpadOpen = open
+        if (open) {
+            getSystemService(InputMethodManager::class.java)
+                ?.hideSoftInputFromWindow(numberInput.windowToken, 0)
+            numberInput.clearFocus()
+        }
+        dialpadPanel.visibility = if (open) View.VISIBLE else View.GONE
+        if (open) {
+            dialpadPanel.alpha = 0f
+            dialpadPanel.animate().alpha(1f).setDuration(140L).start()
+        }
+        toggleDialpadButton.setBackgroundResource(if (open) R.drawable.bg_chip_selected else R.drawable.btn_outline)
+        toggleDialpadIcon.imageTintList = ColorStateList.valueOf(getColor(if (open) R.color.accent else R.color.ink))
+    }
+
+    private fun insertDialpadChar(ch: String) {
+        val editable = numberInput.text
+        val start = numberInput.selectionStart.coerceAtLeast(0).coerceAtMost(editable.length)
+        val end = numberInput.selectionEnd.coerceAtLeast(0).coerceAtMost(editable.length)
+        editable.replace(minOf(start, end), maxOf(start, end), ch)
+        selectedContactText.visibility = View.GONE
+    }
+
+    private fun deleteDialpadDigit() {
+        val editable = numberInput.text
+        if (editable.isEmpty()) return
+        val start = numberInput.selectionStart.coerceAtLeast(0).coerceAtMost(editable.length)
+        val end = numberInput.selectionEnd.coerceAtLeast(0).coerceAtMost(editable.length)
+        if (start != end) {
+            editable.delete(minOf(start, end), maxOf(start, end))
+        } else if (start > 0) {
+            editable.delete(start - 1, start)
+        } else {
+            editable.delete(editable.length - 1, editable.length)
+        }
+    }
+
     private fun makeChip(label: String, selected: Boolean, onClick: () -> Unit): TextView =
         TextView(this).apply {
             text = label
             textSize = 12f
-            setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
-            setTextColor(getColor(if (selected) R.color.hero_ink else R.color.ink))
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+            gravity = Gravity.CENTER
+            minHeight = dp(38)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip_tonal)
+            setTextColor(getColor(if (selected) R.color.accent else R.color.ink))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
                 marginEnd = dp(8)
             }
-            setOnClickListener { onClick() }
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onClick()
+            }
         }
 
     private fun selectTab(tab: Tab) {
+        val changed = currentTab != tab
         currentTab = tab
+        val activeView = when (tab) {
+            Tab.CALL -> tabCall
+            Tab.STUDIO -> tabStudio
+            Tab.HISTORY -> tabHistory
+            Tab.SETTINGS -> tabSettings
+        }
         tabCall.visibility = if (tab == Tab.CALL) View.VISIBLE else View.GONE
         tabStudio.visibility = if (tab == Tab.STUDIO) View.VISIBLE else View.GONE
         tabHistory.visibility = if (tab == Tab.HISTORY) View.VISIBLE else View.GONE
         tabSettings.visibility = if (tab == Tab.SETTINGS) View.VISIBLE else View.GONE
+        if (changed) {
+            activeView.alpha = 0.72f
+            activeView.animate().alpha(1f).setDuration(140L).start()
+            (mainScroll as? android.widget.ScrollView)?.scrollTo(0, 0)
+        }
 
-        navCall.setBackgroundResource(if (tab == Tab.CALL) R.drawable.bg_nav_pill_active else 0)
-        navStudio.setBackgroundResource(if (tab == Tab.STUDIO) R.drawable.bg_nav_pill_active else 0)
-        navHistory.setBackgroundResource(if (tab == Tab.HISTORY) R.drawable.bg_nav_pill_active else 0)
-        navSettings.setBackgroundResource(if (tab == Tab.SETTINGS) R.drawable.bg_nav_pill_active else 0)
+        navCallIndicator.setBackgroundResource(if (tab == Tab.CALL) R.drawable.bg_nav_indicator else 0)
+        navStudioIndicator.setBackgroundResource(if (tab == Tab.STUDIO) R.drawable.bg_nav_indicator else 0)
+        navHistoryIndicator.setBackgroundResource(if (tab == Tab.HISTORY) R.drawable.bg_nav_indicator else 0)
+        navSettingsIndicator.setBackgroundResource(if (tab == Tab.SETTINGS) R.drawable.bg_nav_indicator else 0)
 
         val callTint = ColorStateList.valueOf(getColor(if (tab == Tab.CALL) R.color.nav_active_text else R.color.muted))
         val studioTint = ColorStateList.valueOf(getColor(if (tab == Tab.STUDIO) R.color.nav_active_text else R.color.muted))
@@ -599,10 +826,12 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         navSettingsIcon.imageTintList = setTint
         navSettingsLabel.setTextColor(setTint)
 
+        if (tab == Tab.CALL) renderHomeRecentCalls()
         if (tab == Tab.STUDIO) renderStudio()
         if (tab != Tab.STUDIO) stopStudioOrbPulse()
         if (tab == Tab.HISTORY) renderHistory()
         if (tab == Tab.SETTINGS) {
+            renderAppearancePicker()
             populateSettingsFields()
             renderRecordingSummary()
             renderKnowledgeBase()
@@ -830,9 +1059,9 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         studioConfigMeta.text = "${s.voice} · ${lang.promptName} · $docLabel grounded"
         studioLanguageText.text = lang.label
 
-        studioModeInbound.setBackgroundResource(if (studioMode == "incoming") R.drawable.bg_chip_selected else R.drawable.bg_chip)
+        studioModeInbound.setBackgroundResource(if (studioMode == "incoming") R.drawable.bg_chip_selected else R.drawable.bg_chip_tonal)
         studioModeInbound.setTextColor(getColor(if (studioMode == "incoming") R.color.accent else R.color.ink))
-        studioModeOutbound.setBackgroundResource(if (studioMode == "outgoing") R.drawable.bg_chip_selected else R.drawable.bg_chip)
+        studioModeOutbound.setBackgroundResource(if (studioMode == "outgoing") R.drawable.bg_chip_selected else R.drawable.bg_chip_tonal)
         studioModeOutbound.setTextColor(getColor(if (studioMode == "outgoing") R.color.accent else R.color.ink))
 
         buildStudioVoiceChips()
@@ -847,51 +1076,51 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             val connecting = isOurState && agent.status == "connecting"
             val live = isOurState && agent.status == "live"
             studioStatusChip.text = when {
-                live -> "LIVE SESSION"
-                connecting -> "CONNECTING"
-                else -> "STARTING"
+                live -> "Live session"
+                connecting -> "Connecting"
+                else -> "Starting"
             }
             studioStatusDot.backgroundTintList = ColorStateList.valueOf(
                 getColor(if (live) R.color.live else R.color.ring),
             )
             studioStateText.text = when {
-                live -> "Speak naturally — barge-in is live"
+                live -> "Speak naturally, barge-in active"
                 connecting -> "Connecting to Gemini Live..."
-                else -> "Opening microphone & speaker..."
+                else -> "Opening microphone and speaker..."
             }
-            studioPrimaryButton.text = "End Voice Test"
+            studioPrimaryButton.text = "End test"
             studioPrimaryButton.setBackgroundResource(R.drawable.btn_end)
             studioTranscriptHint.text = "Live"
             studioErrorText.visibility = View.GONE
             if (currentTab == Tab.STUDIO) {
                 startStudioOrbPulse()
-                studioWaveView.energy = if (live) 0.72f else 0.55f
+                studioWaveView.energy = if (live) 0.72f else 0.48f
                 studioHandler.removeCallbacks(studioTicker)
                 studioHandler.post(studioTicker)
             }
         } else {
             stopStudioOrbPulse()
-            studioWaveView.energy = 0.36f
+            studioWaveView.energy = 0.2f
             studioMicMeter.progress = 0
             studioAiMeter.progress = 0
             val hadError = isOurState && agent.status == "error" && !agent.error.isNullOrBlank()
             studioStatusChip.text = when {
-                hadError -> "ERROR"
-                isOurState && agent.status == "ended" -> "ENDED"
-                else -> "STUDIO READY"
+                hadError -> "Error"
+                isOurState && agent.status == "ended" -> "Ended"
+                else -> "Ready"
             }
             studioStatusDot.backgroundTintList = ColorStateList.valueOf(
-                getColor(if (hadError) R.color.bad else R.color.accent_cyan),
+                getColor(if (hadError) R.color.bad else R.color.accent),
             )
             studioStateText.text = when {
                 hadError -> "Test stopped"
-                isOurState && agent.status == "ended" -> "Session finished — tap to test again"
+                isOurState && agent.status == "ended" -> "Session finished. Tap to run again."
                 !s.geminiConfigured -> "Add your Gemini API key in Config to start"
-                else -> "Test your AI call right inside the app"
+                else -> "Test your AI call inside the app"
             }
             studioErrorText.visibility = if (hadError) View.VISIBLE else View.GONE
             if (hadError) studioErrorText.text = agent.error
-            studioPrimaryButton.text = "Start Voice Test (No SIM)"
+            studioPrimaryButton.text = "Start test call"
             studioPrimaryButton.setBackgroundResource(R.drawable.btn_ai)
             studioTranscriptHint.text = if (lastStudioCallId != null) "Last run" else "Ready"
         }
@@ -909,12 +1138,12 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         val saved = displayCallId?.let { CallMindBackend.getMessage(it) }
         if (saved != null) {
             studioSavedOutputCard.visibility = View.VISIBLE
-            studioSavedOutputTitle.text = if (saved.direction == "outgoing") "AI Call Summary Saved" else "AI Message Saved"
+            studioSavedOutputTitle.text = if (saved.direction == "outgoing") "AI call summary saved" else "AI message saved"
             val parts = buildList {
                 saved.callerName?.takeIf { it.isNotBlank() }?.let { add("Name: $it") }
                 (saved.reason ?: saved.outcome)?.takeIf { it.isNotBlank() }?.let { add(it) }
                 saved.callbackNumber?.takeIf { it.isNotBlank() }?.let { add("Callback: $it") }
-                add("Urgency: ${saved.urgency.uppercase()}")
+                add("Urgency: ${saved.urgency.replaceFirstChar { it.uppercase() }}")
             }
             studioSavedOutputBody.text = parts.joinToString("\n")
         } else {
@@ -1093,7 +1322,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         syncSwitchStates(updated.autoAnswer)
         renderSetup()
         renderHeader()
-        toast("Settings saved")
+        toast("Saved")
     }
 
     // ---- Render helpers ----
@@ -1126,6 +1355,203 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         }
     }
 
+    private fun chooseAppearance(mode: String, view: View) {
+        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        ThemeHelper.setMode(this, mode)
+        renderAppearancePicker()
+    }
+
+    private fun renderAppearancePicker() {
+        if (!::themeModeSystem.isInitialized) return
+        val active = ThemeHelper.getMode(this)
+        listOf(
+            themeModeSystem to (active == ThemeHelper.MODE_SYSTEM),
+            themeModeLight to (active == ThemeHelper.MODE_LIGHT),
+            themeModeDark to (active == ThemeHelper.MODE_DARK),
+        ).forEach { (chip, selected) ->
+            chip.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip_tonal)
+            chip.setTextColor(getColor(if (selected) R.color.accent else R.color.ink))
+        }
+    }
+
+    private fun renderHomeRecentCalls() {
+        if (!::homeRecentCallsContainer.isInitialized) return
+        val recent = CallMindBackend.listCalls(20)
+            .filter { it.direction != "test" }
+            .take(5)
+        homeRecentCallsContainer.removeAllViews()
+        homeRecentCallsEmpty.visibility = if (recent.isEmpty()) View.VISIBLE else View.GONE
+        val canLookup = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        val nameCache = mutableMapOf<String, String>()
+
+        recent.forEachIndexed { index, call ->
+            val label = if (canLookup) {
+                nameCache.getOrPut(call.remoteNumber) {
+                    runCatching {
+                        val uri = Uri.withAppendedPath(
+                            android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                            Uri.encode(call.remoteNumber),
+                        )
+                        contentResolver.query(
+                            uri,
+                            arrayOf(android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME),
+                            null,
+                            null,
+                            null,
+                        )?.use { c -> if (c.moveToFirst()) c.getString(0)?.trim() else null }
+                    }.getOrNull().takeIf { !it.isNullOrBlank() } ?: call.remoteNumber
+                }
+            } else {
+                call.remoteNumber
+            }
+            val isMissedOrRejected = call.disconnectCause == "missed" || call.disconnectCause == "rejected" ||
+                (call.direction == "incoming" && call.answeredAt.isNullOrBlank() && call.state == "disconnected")
+            val dirLabel = when {
+                call.disconnectCause == "rejected" -> "Declined"
+                isMissedOrRejected -> "Missed"
+                call.direction == "incoming" -> "Incoming"
+                else -> "Outgoing"
+            }
+            val meta = buildString {
+                append(dirLabel)
+                if (call.mode == "ai") append(", AI")
+                append(", ").append(formatTime(call.createdAt))
+            }
+
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(60)
+                setBackgroundResource(R.drawable.bg_ripple_row)
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(4), dp(8), 0, dp(8))
+                setOnClickListener {
+                    startActivity(
+                        Intent(this@MainActivity, CallDetailActivity::class.java)
+                            .putExtra(CallDetailActivity.EXTRA_CALL_ID, call.id),
+                    )
+                }
+            }
+            val infoCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(8)
+                }
+            }
+            infoCol.addView(
+                textView(label, 14f, R.color.ink, bold = true).apply {
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    fontFeatureSettings = "tnum"
+                },
+            )
+            infoCol.addView(
+                textView(meta, 12f, if (isMissedOrRejected) R.color.bad else R.color.muted).apply {
+                    setPadding(0, dp(2), 0, 0)
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                },
+            )
+            val aiBtn = Button(this, null, 0, R.style.Cm_Button_Ai).apply {
+                text = "AI call"
+                textSize = 12f
+                minHeight = dp(40)
+                minimumHeight = dp(40)
+                setPadding(dp(12), 0, dp(12), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(40),
+                ).apply {
+                    marginEnd = dp(4)
+                }
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    showRecentAiCallDialog(label, call.remoteNumber)
+                }
+            }
+            val callBtn = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(48))
+                setBackgroundResource(R.drawable.bg_ripple_row)
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Call $label"
+                addView(
+                    ImageView(this@MainActivity).apply {
+                        setImageResource(R.drawable.ic_call)
+                        imageTintList = ColorStateList.valueOf(getColor(R.color.ink))
+                        layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+                    },
+                )
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    requestOrPlaceCall(call.remoteNumber, useAi = false)
+                }
+            }
+            row.addView(infoCol)
+            row.addView(aiBtn)
+            row.addView(callBtn)
+            homeRecentCallsContainer.addView(row)
+            if (index < recent.lastIndex) {
+                homeRecentCallsContainer.addView(listDivider())
+            }
+        }
+    }
+
+    private fun showRecentAiCallDialog(name: String, number: String) {
+        if (!CallMindBackend.settings().geminiConfigured) {
+            toast("Add your Gemini API key in Config first")
+            selectTab(Tab.SETTINGS)
+            return
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+        }
+        val input = EditText(this).apply {
+            setBackgroundResource(R.drawable.bg_field)
+            hint = "What should GoCall.AI say or ask?"
+            textSize = 14f
+            setTextColor(getColor(R.color.ink))
+            setHintTextColor(getColor(R.color.hint))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            minLines = 2
+            maxLines = 4
+            val existing = callGoalInput.text.toString().trim()
+            if (existing.isNotEmpty()) setText(existing)
+        }
+        val presets = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(12), 0, 0)
+        }
+        listOf(
+            "Book table" to "Ask to book a table for 2 tonight at 8 PM and confirm the booking.",
+            "Reminder" to "Politely remind $name about our meeting tomorrow at 10 AM.",
+            "Callback" to "Let $name know I called and ask when is a good time to call back.",
+        ).forEach { (chipLabel, prompt) ->
+            presets.addView(
+                makeChip(chipLabel, selected = false) {
+                    input.setText(prompt)
+                },
+            )
+        }
+        box.addView(input)
+        box.addView(presets)
+
+        AlertDialog.Builder(this, R.style.Cm_Dialog)
+            .setTitle("AI call: $name")
+            .setMessage(number)
+            .setView(box)
+            .setPositiveButton("Start AI call") { _, _ ->
+                val goal = input.text.toString().trim().takeIf { it.isNotEmpty() }
+                if (goal != null) callGoalInput.setText(goal)
+                numberInput.setText(number)
+                requestOrPlaceCall(number, useAi = true)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun renderRecordingSummary() {
         val (count, totalBytes) = CallMindBackend.recordingsSummary()
         val enabled = CallMindBackend.settings().callRecordingEnabled
@@ -1146,7 +1572,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         knowledgeSummaryText.text =
             "${ctx.enabledCount}/${docs.size} active · ~${fmt.format(ctx.totalTokens)} / ${fmt.format(KnowledgeExtractor.MAX_GROUND_TOKENS)} tokens$truncNote"
         uploadKnowledgeButton.isEnabled = !uploadingKnowledge
-        uploadKnowledgeButton.text = if (uploadingKnowledge) "Extracting..." else "Upload Document"
+        uploadKnowledgeButton.text = if (uploadingKnowledge) "Extracting..." else "Upload document"
         knowledgeLoadingRow.visibility = if (uploadingKnowledge) View.VISIBLE else View.GONE
         knowledgeLoadingWave.energy = 0.85f
 
@@ -1160,12 +1586,11 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private fun buildKnowledgeDocRow(doc: KnowledgeDoc, fmt: NumberFormat): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_field)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(0, dp(12), 0, dp(12))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(8) }
+            )
         }
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1180,21 +1605,21 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         val infoCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(10)
+                marginStart = dp(12)
                 marginEnd = dp(8)
             }
         }
-        infoCol.addView(textView(doc.name, 13f, R.color.ink, bold = true))
+        infoCol.addView(textView(doc.name, 14f, R.color.ink, bold = true))
         val statusLabel = if (doc.enabled) "Grounded" else "Paused"
         infoCol.addView(
             textView(
-                "${CallRecorder.formatSize(doc.sizeBytes)} · ~${fmt.format(doc.tokenCount)} tokens · $statusLabel",
-                11f,
+                "${CallRecorder.formatSize(doc.sizeBytes)}, ~${fmt.format(doc.tokenCount)} tokens, $statusLabel",
+                12f,
                 R.color.muted,
             ).apply { setPadding(0, dp(2), 0, 0) },
         )
         top.addView(infoCol)
-        val toggle = Switch(this).apply {
+        val toggle = Switch(this, null, 0, R.style.Cm_Switch).apply {
             isChecked = doc.enabled
             setOnCheckedChangeListener { _, checked ->
                 CallMindBackend.setKnowledgeDocEnabled(doc.id, checked)
@@ -1212,17 +1637,17 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(8) }
         }
-        val previewBtn = Button(this, null, 0, R.style.Cm_Button).apply {
-            text = "Preview text"
-            textSize = 12f
-            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
+        val previewBtn = Button(this, null, 0, R.style.Cm_Button_Tonal).apply {
+            text = "Preview"
+            textSize = 13f
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
             setOnClickListener { showKnowledgePreview(doc.id, fmt) }
         }
         val deleteBtn = Button(this, null, 0, R.style.Cm_Button).apply {
             text = "Delete"
-            textSize = 12f
+            textSize = 13f
             setTextColor(getColor(R.color.bad))
-            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity, R.style.Cm_Dialog)
                     .setTitle("Remove document?")
@@ -1240,6 +1665,11 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         actions.addView(previewBtn)
         actions.addView(deleteBtn)
         card.addView(actions)
+        card.addView(listDivider().apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)).apply {
+                topMargin = dp(12)
+            }
+        })
         return card
     }
 
@@ -1403,8 +1833,12 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         tileAiText.text = if (geminiReady) "Ready" else "No key"
 
         val allDone = doneCount == 4
+        val showChecklist = !allDone || setupExpandedOverride
+        statusSummaryRow.visibility = if (showChecklist) View.VISIBLE else View.GONE
+        statusSummaryDivider.visibility = if (showChecklist) View.VISIBLE else View.GONE
         setupReadyBar.visibility = if (allDone) View.VISIBLE else View.GONE
-        setupPanel.visibility = if (!allDone || setupExpandedOverride) View.VISIBLE else View.GONE
+        setupReadyDivider.visibility = if (allDone) View.VISIBLE else View.GONE
+        setupPanel.visibility = if (showChecklist) View.VISIBLE else View.GONE
     }
 
     private fun setHistoryFilter(filter: HistoryFilter) {
@@ -1416,7 +1850,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             filterMessages to (filter == HistoryFilter.MESSAGES),
             filterRecordings to (filter == HistoryFilter.RECORDINGS),
         ).forEach { (view, selected) ->
-            view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
+            view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip_tonal)
             view.setTextColor(getColor(if (selected) R.color.accent else R.color.ink))
         }
         renderHistory()
@@ -1625,10 +2059,10 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(12) }
         }
-        val detailsBtn = Button(this, null, 0, R.style.Cm_Button).apply {
+        val detailsBtn = Button(this, null, 0, R.style.Cm_Button_Tonal).apply {
             text = "Transcript"
             textSize = 13f
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f)
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
             setOnClickListener {
                 startActivity(
                     Intent(this@MainActivity, CallDetailActivity::class.java)
@@ -1640,7 +2074,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             text = "Delete"
             textSize = 13f
             setTextColor(getColor(R.color.bad))
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity, R.style.Cm_Dialog)
                     .setTitle("Delete recording?")
@@ -1670,7 +2104,10 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
 
     private fun makeCard(onClick: () -> Unit): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(0, dp(12), 0, dp(12))
+        setBackgroundResource(R.drawable.bg_ripple_row)
+        isClickable = true
+        isFocusable = true
+        setPadding(dp(4), dp(12), dp(4), dp(12))
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1683,7 +2120,9 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             text = value
             textSize = sizeSp
             setTextColor(getColor(colorRes))
-            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            if (bold) {
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            }
         }
 
     // ---- Actions ----
@@ -1696,7 +2135,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             return
         }
         if (useAi && !CallMindBackend.settings().geminiConfigured) {
-            toast("Add your Gemini API key in Settings first")
+            toast("Add your Gemini API key in Config first")
             selectTab(Tab.SETTINGS)
             return
         }
@@ -1952,6 +2391,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         const val REQ_RECORD_AUDIO = 2004
         const val REQ_PICK_KNOWLEDGE_DOC = 2005
         const val REQ_PICK_CONTACT = 2006
+        const val STATE_ACTIVE_TAB = "active_tab"
         val TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, HH:mm")
     }
 }

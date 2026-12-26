@@ -201,9 +201,16 @@ class ContactsActivity : Activity() {
         val spamButton: Button = root.findViewById(R.id.contactMarkSpamButton)
     }
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(ThemeHelper.wrapContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CallMindBackend.initialize(this)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+        }
         setContentView(R.layout.activity_contacts)
         findViewById<View>(R.id.root).setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
@@ -366,7 +373,7 @@ class ContactsActivity : Activity() {
             filterRecents to (mode == FilterMode.RECENTS),
             filterSpam to (mode == FilterMode.SPAM),
         ).forEach { (view, selected) ->
-            view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
+            view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip_tonal)
             val textColor = when {
                 selected -> R.color.accent
                 view === filterSpam -> R.color.bad
@@ -510,7 +517,7 @@ class ContactsActivity : Activity() {
             val chip = TextView(this).apply {
                 text = label
                 textSize = 12f
-                setBackgroundResource(R.drawable.bg_chip)
+                setBackgroundResource(R.drawable.bg_chip_tonal)
                 setTextColor(getColor(R.color.ink))
                 setPadding(dp(12), dp(8), dp(12), dp(8))
                 layoutParams = LinearLayout.LayoutParams(

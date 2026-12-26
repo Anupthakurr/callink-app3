@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 4dp / 8dp Spacing System -->
+    <dimen name="space_1">4dp</dimen>
+    <dimen name="space_2">8dp</dimen>
+    <dimen name="space_3">12dp</dimen>
+    <dimen name="space_4">16dp</dimen>
+    <dimen name="space_5">20dp</dimen>
+    <dimen name="space_6">24dp</dimen>
+    <dimen name="space_8">32dp</dimen>
+
+    <!-- Corner Radii by Component Purpose -->
+    <dimen name="radius_chip">8dp</dimen>
+    <dimen name="radius_control">10dp</dimen>
+    <dimen name="radius_field">10dp</dimen>
+    <dimen name="radius_surface">12dp</dimen>
+    <dimen name="radius_pill">999dp</dimen>
+
+    <!-- Touch Targets & Icons -->
+    <dimen name="touch_min">48dp</dimen>
+    <dimen name="btn_height_primary">52dp</dimen>
+    <dimen name="btn_height_end">56dp</dimen>
+    <dimen name="icon_sm">16dp</dimen>
+    <dimen name="icon_md">20dp</dimen>
+    <dimen name="icon_lg">24dp</dimen>
+    <dimen name="nav_bar_height">68dp</dimen>
+    <dimen name="nav_indicator_w">56dp</dimen>
+    <dimen name="nav_indicator_h">32dp</dimen>
+</resources>

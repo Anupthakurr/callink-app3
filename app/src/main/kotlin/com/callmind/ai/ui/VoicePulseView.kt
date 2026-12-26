@@ -10,12 +10,12 @@ import android.view.View
 import android.view.animation.LinearInterpolator
 import com.callmind.ai.R
 import kotlin.math.PI
-import kotlin.math.min
+import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Minimal flat 5-bar voice level indicator using the app's single accent color
- * (@color/accent — #7E22CE light / #D8B4FE dark). Zero gradients or glowing halos.
+ * Restrained 9-bar flat waveform inspired by Nothing OS / Linear audio strips.
+ * Renders subtle resting dots when idle and smooth symmetric bar heights when active.
  */
 class VoicePulseView @JvmOverloads constructor(
     context: Context,
@@ -29,13 +29,17 @@ class VoicePulseView @JvmOverloads constructor(
             invalidate()
         }
 
-    var energy: Float = 0.55f
+    var energy: Float = 0.25f
         set(value) {
-            field = value.coerceIn(0.18f, 1.35f)
+            val clamped = value.coerceIn(0.15f, 1.3f)
+            if (abs(clamped - field) > 0.005f) {
+                field = clamped
+                invalidate()
+            }
         }
 
     private var phase = 0f
-    private var ringPhase = 0f
+    private var smoothedEnergy = 0.25f
     private var animator: ValueAnimator? = null
 
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -43,45 +47,45 @@ class VoicePulseView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
     private val barRect = RectF()
-    private val barMultipliers = floatArrayOf(0.45f, 0.78f, 1.0f, 0.78f, 0.45f)
-    private val barPhaseOffsets = floatArrayOf(0.0f, 0.9f, 1.8f, 2.7f, 3.6f)
+    private val barEnvelope = floatArrayOf(0.28f, 0.46f, 0.72f, 0.90f, 1.0f, 0.90f, 0.72f, 0.46f, 0.28f)
+    private val barPhaseOffsets = floatArrayOf(0.0f, 0.65f, 1.25f, 1.85f, 2.45f, 3.05f, 3.65f, 4.25f, 4.85f)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val cx = w / 2f
-        val cy = h / 2f
-        val minDim = min(w, h)
-        barPaint.color = context.getColor(R.color.accent)
-        val totalW = if (compact) (w * 0.45f).coerceAtMost(minDim * 2.2f) else minDim * 0.9f
-        val maxH = if (compact) h * 0.78f else minDim * 0.65f
-        drawBars(canvas, cx, cy, totalW, maxH, energy)
-    }
 
-    private fun drawBars(
-        canvas: Canvas,
-        cx: Float,
-        cy: Float,
-        totalWidth: Float,
-        maxBarHeight: Float,
-        amp: Float,
-    ) {
-        val count = barMultipliers.size
-        val slotW = totalWidth / count
-        val barW = slotW * 0.48f
+        val density = resources.displayMetrics.density
+        val count = barEnvelope.size
+        val barW = (if (compact) 2.5f else 3f) * density
+        val gap = (if (compact) 3.5f else 5f) * density
+        val maxTotalW = count * barW + (count - 1) * gap
+        val totalW = maxTotalW.coerceAtMost(w * 0.92f)
+        val step = (totalW - barW) / (count - 1).coerceAtLeast(1)
+        val startX = (w - totalW) / 2f
+        val cy = h / 2f
+        val maxH = h * 0.86f
+        val minH = barW
         val corner = barW / 2f
-        val startX = cx - totalWidth / 2f + (slotW - barW) / 2f
-        val minH = (maxBarHeight * 0.18f).coerceAtLeast(barW)
+
+        val activeColor = context.getColor(R.color.accent)
+        val idleColor = context.getColor(R.color.line)
+        val isActive = smoothedEnergy > 0.22f
+        barPaint.color = if (isActive) activeColor else idleColor
 
         for (i in 0 until count) {
-            val wave = 0.5f + 0.5f * sin(phase * 2.1f + barPhaseOffsets[i]).toFloat()
-            val h = (minH + (maxBarHeight - minH) * wave * barMultipliers[i] * amp)
-                .coerceIn(minH, maxBarHeight)
-            val left = startX + i * slotW
-            val top = cy - h / 2f
-            barRect.set(left, top, left + barW, top + h)
+            val wave = 0.5f + 0.5f * sin(phase * 2.2f + barPhaseOffsets[i]).toFloat()
+            val normalizedAmp = ((smoothedEnergy - 0.15f) / 1.15f).coerceIn(0f, 1f)
+            val barH = if (isActive) {
+                (minH + (maxH - minH) * barEnvelope[i] * (0.22f + 0.78f * wave) * normalizedAmp)
+                    .coerceIn(minH, maxH)
+            } else {
+                minH
+            }
+            val left = startX + i * step
+            val top = cy - barH / 2f
+            barRect.set(left, top, left + barW, top + barH)
             canvas.drawRoundRect(barRect, corner, corner, barPaint)
         }
     }
@@ -89,13 +93,13 @@ class VoicePulseView @JvmOverloads constructor(
     fun startAnimation() {
         if (animator?.isRunning == true) return
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 2200L
+            duration = 2000L
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener { va ->
                 val frac = va.animatedValue as Float
-                ringPhase = frac
                 phase = (frac * 2.0 * PI).toFloat()
+                smoothedEnergy += (energy - smoothedEnergy) * 0.22f
                 invalidate()
             }
             start()

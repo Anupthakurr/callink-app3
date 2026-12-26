@@ -19,12 +19,11 @@
 
         <Button
             android:id="@+id/backButton"
-            style="@style/Cm.Button"
+            style="@style/Cm.Button.Tonal"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:minHeight="40dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:layout_height="@dimen/touch_min"
+            android:paddingStart="@dimen/space_4"
+            android:paddingEnd="@dimen/space_4"
             android:text="Back"
             android:textSize="13sp" />
 
@@ -33,7 +32,7 @@
             style="@style/Cm.Heading"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="@dimen/space_3"
             android:layout_weight="1"
             android:text="Call summary" />
 
@@ -41,10 +40,9 @@
             android:id="@+id/deleteButton"
             style="@style/Cm.Button"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:minHeight="40dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:layout_height="@dimen/touch_min"
+            android:paddingStart="@dimen/space_4"
+            android:paddingEnd="@dimen/space_4"
             android:text="Delete"
             android:textColor="@color/bad"
             android:textSize="13sp" />
@@ -121,7 +119,7 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        style="@style/Cm.Heading"
+                        style="@style/Cm.SectionLabel"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -188,12 +186,11 @@
                     android:id="@+id/deleteRecordingButton"
                     style="@style/Cm.Button"
                     android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:layout_marginTop="12dp"
-                    android:minHeight="40dp"
+                    android:layout_height="@dimen/touch_min"
+                    android:layout_marginTop="@dimen/space_3"
                     android:text="Delete recording"
                     android:textColor="@color/bad"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
             </LinearLayout>
 
             <!-- AI Outcome Section -->
@@ -212,7 +209,7 @@
                     android:background="@color/line" />
 
                 <TextView
-                    style="@style/Cm.Heading"
+                    style="@style/Cm.SectionLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Outcome and message" />
@@ -236,7 +233,7 @@
                 android:background="@color/line" />
 
             <TextView
-                style="@style/Cm.Heading"
+                style="@style/Cm.SectionLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Transcript" />
@@ -257,7 +254,7 @@
                 android:background="@color/line" />
 
             <TextView
-                style="@style/Cm.Heading"
+                style="@style/Cm.SectionLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Event timeline" />

@@ -12,22 +12,24 @@
         android:background="@color/paper">
 
     <ScrollView
+        android:id="@+id/mainScroll"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
         android:fillViewport="true"
-        android:paddingBottom="80dp">
+        android:paddingBottom="88dp"
+        android:scrollbars="none">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="16dp"
-            android:paddingTop="16dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="24dp">
+            android:paddingStart="@dimen/space_4"
+            android:paddingTop="@dimen/space_3"
+            android:paddingEnd="@dimen/space_4"
+            android:paddingBottom="@dimen/space_6">
 
-            <!-- Flat App Header -->
+            <!-- Refined App Header -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -37,14 +39,15 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
+                    android:minHeight="48dp"
                     android:orientation="horizontal">
 
                     <FrameLayout
-                        android:layout_width="36dp"
-                        android:layout_height="36dp"
-                        android:layout_marginEnd="12dp"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="@dimen/space_3"
                         android:background="@drawable/bg_logo_tile"
-                        android:padding="4dp">
+                        android:padding="3dp">
 
                         <ImageView
                             android:layout_width="match_parent"
@@ -61,7 +64,7 @@
                         android:orientation="vertical">
 
                         <TextView
-                            style="@style/Cm.Title"
+                            style="@style/Cm.Wordmark"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="GoCall.AI" />
@@ -75,15 +78,15 @@
 
                             <View
                                 android:id="@+id/backendDot"
-                                android:layout_width="8dp"
-                                android:layout_height="8dp"
+                                android:layout_width="6dp"
+                                android:layout_height="6dp"
                                 android:background="@drawable/dot" />
 
                             <TextView
                                 android:id="@+id/backendStatusText"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
+                                android:layout_marginStart="6dp"
                                 android:ellipsize="end"
                                 android:maxLines="1"
                                 android:textColor="@color/muted"
@@ -97,8 +100,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="40dp"
                         android:minHeight="40dp"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
+                        android:paddingStart="@dimen/space_4"
+                        android:paddingEnd="@dimen/space_4"
                         android:text="Live call"
                         android:textSize="13sp"
                         android:visibility="gone" />
@@ -107,21 +110,22 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="@dimen/space_3"
                     android:background="@color/line" />
 
-                <!-- Flat 3-Column Status Summary -->
+                <!-- 3-Column Status Summary (shown only when setup needs attention or expanded) -->
                 <LinearLayout
+                    android:id="@+id/statusSummaryRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
-                    android:paddingTop="12dp"
-                    android:paddingBottom="12dp">
+                    android:paddingTop="@dimen/space_3"
+                    android:paddingBottom="@dimen/space_3">
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
+                        android:layout_marginEnd="@dimen/space_2"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -147,7 +151,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
+                        android:layout_marginEnd="@dimen/space_2"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -197,6 +201,7 @@
                 </LinearLayout>
 
                 <View
+                    android:id="@+id/statusSummaryDivider"
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:background="@color/line" />
@@ -209,35 +214,30 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <!-- Ready Bar (shown when all 4 checks pass) -->
+                <!-- Quiet Single-Line Ready Strip (shown when all 4 checks pass) -->
                 <LinearLayout
                     android:id="@+id/setupReadyBar"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:background="@drawable/bg_step_icon_done"
+                    android:background="@drawable/bg_ripple_row"
                     android:gravity="center_vertical"
+                    android:minHeight="48dp"
                     android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingTop="12dp"
-                    android:paddingEnd="16dp"
-                    android:paddingBottom="12dp"
                     android:visibility="gone">
 
                     <View
-                        android:layout_width="8dp"
-                        android:layout_height="8dp"
+                        android:layout_width="6dp"
+                        android:layout_height="6dp"
                         android:background="@drawable/dot"
                         android:backgroundTint="@color/live" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
+                        android:layout_marginStart="@dimen/space_2"
                         android:layout_weight="1"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Ready for AI calls"
-                        android:textColor="@color/live_text"
+                        android:text="Dialer, audio, and AI ready"
+                        android:textColor="@color/muted"
                         android:textSize="13sp" />
 
                     <TextView
@@ -245,20 +245,35 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="sans-serif-medium"
-                        android:paddingStart="8dp"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp"
-                        android:text="Manage"
+                        android:paddingStart="@dimen/space_2"
+                        android:paddingTop="@dimen/space_2"
+                        android:paddingBottom="@dimen/space_2"
+                        android:text="Setup"
                         android:textColor="@color/accent"
                         android:textSize="13sp" />
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_marginStart="2dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_chevron_right"
+                        android:tint="@color/accent" />
                 </LinearLayout>
+
+                <View
+                    android:id="@+id/setupReadyDivider"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/line"
+                    android:visibility="gone" />
 
                 <!-- Setup Checklist (flat rows, no outer card box) -->
                 <LinearLayout
                     android:id="@+id/setupPanel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
+                    android:layout_marginTop="@dimen/space_5"
                     android:orientation="vertical">
 
                     <LinearLayout
@@ -268,7 +283,7 @@
                         android:orientation="horizontal">
 
                         <TextView
-                            style="@style/Cm.Heading"
+                            style="@style/Cm.SectionLabel"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
@@ -279,6 +294,7 @@
                             style="@style/Cm.Label"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:fontFeatureSettings="tnum"
                             android:text="0 / 4" />
                     </LinearLayout>
 
@@ -286,9 +302,9 @@
                         android:id="@+id/setupProgressBar"
                         style="?android:attr/progressBarStyleHorizontal"
                         android:layout_width="match_parent"
-                        android:layout_height="4dp"
-                        android:layout_marginTop="8dp"
-                        android:layout_marginBottom="4dp"
+                        android:layout_height="3dp"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:layout_marginBottom="@dimen/space_1"
                         android:max="4"
                         android:progress="0"
                         android:progressDrawable="@drawable/bg_progress_horizontal" />
@@ -310,15 +326,15 @@
                         layout="@layout/item_setup_step" />
                 </LinearLayout>
 
-                <!-- Call Composer (flat section) -->
+                <!-- Call Composer -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
+                    android:layout_marginTop="@dimen/space_5"
                     android:orientation="vertical">
 
                     <TextView
-                        style="@style/Cm.Heading"
+                        style="@style/Cm.SectionLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="New call" />
@@ -326,7 +342,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="@dimen/space_3"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
@@ -334,60 +350,121 @@
                             android:id="@+id/numberInput"
                             style="@style/Cm.Field"
                             android:layout_width="0dp"
-                            android:layout_height="48dp"
+                            android:layout_height="52dp"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
+                            android:fontFeatureSettings="tnum"
                             android:hint="+91 98765 43210"
                             android:importantForAutofill="no"
                             android:inputType="phone"
+                            android:maxLines="1"
                             android:textSize="18sp" />
 
-                        <LinearLayout
-                            android:id="@+id/openContactsButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="48dp"
-                            android:layout_marginStart="8dp"
+                        <FrameLayout
+                            android:id="@+id/toggleDialpadButton"
+                            android:layout_width="48dp"
+                            android:layout_height="52dp"
+                            android:layout_marginStart="@dimen/space_2"
                             android:background="@drawable/btn_outline"
                             android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:orientation="horizontal"
-                            android:paddingStart="12dp"
-                            android:paddingEnd="12dp">
+                            android:contentDescription="Dial pad"
+                            android:focusable="true">
 
                             <ImageView
-                                android:layout_width="18dp"
-                                android:layout_height="18dp"
-                                android:contentDescription="Contacts"
+                                android:id="@+id/toggleDialpadIcon"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_dialpad"
+                                android:tint="@color/ink" />
+                        </FrameLayout>
+
+                        <FrameLayout
+                            android:id="@+id/openContactsButton"
+                            android:layout_width="48dp"
+                            android:layout_height="52dp"
+                            android:layout_marginStart="@dimen/space_2"
+                            android:background="@drawable/btn_outline"
+                            android:clickable="true"
+                            android:contentDescription="Contacts"
+                            android:focusable="true">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="@null"
                                 android:src="@drawable/ic_contacts"
                                 android:tint="@color/ink" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:fontFamily="sans-serif-medium"
-                                android:text="Contacts"
-                                android:textColor="@color/ink"
-                                android:textSize="13sp" />
-                        </LinearLayout>
+                        </FrameLayout>
                     </LinearLayout>
 
                     <TextView
                         android:id="@+id/selectedContactText"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="@dimen/space_2"
                         android:fontFamily="sans-serif-medium"
                         android:textColor="@color/accent"
                         android:textSize="12sp"
                         android:visibility="gone" />
 
+                    <!-- Collapsible Native In-App Dial Pad -->
+                    <LinearLayout
+                        android:id="@+id/dialpadPanel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <GridLayout
+                            android:id="@+id/dialpadGrid"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:columnCount="3" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="@dimen/space_1"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/Cm.Muted"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Hold 0 for +"
+                                android:textSize="12sp" />
+
+                            <FrameLayout
+                                android:id="@+id/dialpadBackspace"
+                                android:layout_width="56dp"
+                                android:layout_height="48dp"
+                                android:background="@drawable/bg_ripple_row"
+                                android:clickable="true"
+                                android:contentDescription="Delete digit"
+                                android:focusable="true">
+
+                                <ImageView
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:layout_gravity="center"
+                                    android:contentDescription="@null"
+                                    android:src="@drawable/ic_backspace"
+                                    android:tint="@color/muted" />
+                            </FrameLayout>
+                        </LinearLayout>
+                    </LinearLayout>
+
                     <TextView
                         style="@style/Cm.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
+                        android:layout_marginTop="@dimen/space_4"
                         android:text="Call goal" />
 
                     <EditText
@@ -395,18 +472,18 @@
                         style="@style/Cm.Field"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="@dimen/space_2"
                         android:gravity="top|start"
                         android:hint="Book a table for 2 tonight at 8 PM and confirm the name."
                         android:importantForAutofill="no"
                         android:inputType="textMultiLine|textCapSentences"
                         android:maxLines="4"
-                        android:minLines="3" />
+                        android:minLines="2" />
 
                     <HorizontalScrollView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="@dimen/space_2"
                         android:scrollbars="none">
 
                         <LinearLayout
@@ -420,23 +497,23 @@
                         android:id="@+id/aiCallButton"
                         style="@style/Cm.Button.Ai"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="16dp"
+                        android:layout_height="@dimen/btn_height_primary"
+                        android:layout_marginTop="@dimen/space_4"
                         android:text="AI call"
-                        android:textSize="14sp" />
+                        android:textSize="15sp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="@dimen/space_2"
                         android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/manualCallButton"
-                            style="@style/Cm.Button.Solid"
+                            style="@style/Cm.Button.Tonal"
                             android:layout_width="0dp"
-                            android:layout_height="48dp"
-                            android:layout_marginEnd="4dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginEnd="@dimen/space_1"
                             android:layout_weight="1"
                             android:text="Call"
                             android:textSize="14sp" />
@@ -445,8 +522,8 @@
                             android:id="@+id/testAiButton"
                             style="@style/Cm.Button"
                             android:layout_width="0dp"
-                            android:layout_height="48dp"
-                            android:layout_marginStart="4dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginStart="@dimen/space_1"
                             android:layout_weight="1"
                             android:text="Test call"
                             android:textSize="14sp" />
@@ -456,17 +533,22 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginTop="24dp"
+                    android:layout_marginTop="@dimen/space_6"
                     android:background="@color/line" />
 
                 <!-- AI Receptionist Row -->
                 <LinearLayout
+                    android:id="@+id/homeAutoAnswerRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="@drawable/bg_ripple_row"
+                    android:clickable="true"
+                    android:focusable="true"
                     android:gravity="center_vertical"
+                    android:minHeight="64dp"
                     android:orientation="horizontal"
-                    android:paddingTop="16dp"
-                    android:paddingBottom="16dp">
+                    android:paddingTop="@dimen/space_3"
+                    android:paddingBottom="@dimen/space_3">
 
                     <ImageView
                         android:layout_width="20dp"
@@ -478,8 +560,8 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_marginEnd="12dp"
+                        android:layout_marginStart="@dimen/space_3"
+                        android:layout_marginEnd="@dimen/space_3"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -500,8 +582,69 @@
 
                     <Switch
                         android:id="@+id/homeAutoAnswerSwitch"
+                        style="@style/Cm.Switch"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/line" />
+
+                <!-- Recent Calls Section -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_4"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:minHeight="40dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Cm.SectionLabel"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Recent calls" />
+
+                        <TextView
+                            android:id="@+id/homeSeeAllCalls"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:background="@drawable/bg_ripple_row"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:paddingStart="@dimen/space_2"
+                            android:paddingEnd="@dimen/space_2"
+                            android:text="See all"
+                            android:textColor="@color/accent"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/homeRecentCallsEmpty"
+                        style="@style/Cm.Muted"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingTop="@dimen/space_3"
+                        android:paddingBottom="@dimen/space_3"
+                        android:text="No recent calls yet."
+                        android:textSize="13sp"
+                        android:visibility="gone" />
+
+                    <LinearLayout
+                        android:id="@+id/homeRecentCallsContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -674,35 +817,32 @@
                             android:id="@+id/studioMuteButton"
                             style="@style/Cm.Button"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_marginEnd="4dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginEnd="@dimen/space_1"
                             android:layout_weight="1"
-                            android:minHeight="40dp"
                             android:text="Mic on"
-                            android:textSize="12sp" />
+                            android:textSize="13sp" />
 
                         <Button
                             android:id="@+id/studioSpeakerButton"
                             style="@style/Cm.Button"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_marginStart="4dp"
-                            android:layout_marginEnd="4dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginStart="@dimen/space_1"
+                            android:layout_marginEnd="@dimen/space_1"
                             android:layout_weight="1"
-                            android:minHeight="40dp"
                             android:text="Speaker"
-                            android:textSize="12sp" />
+                            android:textSize="13sp" />
 
                         <Button
                             android:id="@+id/studioRecordButton"
                             style="@style/Cm.Button"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_marginStart="4dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginStart="@dimen/space_1"
                             android:layout_weight="1"
-                            android:minHeight="40dp"
                             android:text="Record off"
-                            android:textSize="12sp" />
+                            android:textSize="13sp" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -734,8 +874,8 @@
                         <TextView
                             android:id="@+id/studioModeInbound"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_marginEnd="4dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginEnd="@dimen/space_1"
                             android:layout_weight="1"
                             android:background="@drawable/bg_chip_selected"
                             android:fontFamily="sans-serif-medium"
@@ -747,10 +887,10 @@
                         <TextView
                             android:id="@+id/studioModeOutbound"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_marginStart="4dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginStart="@dimen/space_1"
                             android:layout_weight="1"
-                            android:background="@drawable/bg_chip"
+                            android:background="@drawable/bg_chip_tonal"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="center"
                             android:text="Outbound"
@@ -835,12 +975,11 @@
 
                         <Button
                             android:id="@+id/studioLanguageButton"
-                            style="@style/Cm.Button"
+                            style="@style/Cm.Button.Tonal"
                             android:layout_width="wrap_content"
-                            android:layout_height="40dp"
-                            android:minHeight="40dp"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="16dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:paddingStart="@dimen/space_4"
+                            android:paddingEnd="@dimen/space_4"
                             android:text="Change"
                             android:textSize="13sp" />
                     </LinearLayout>
@@ -936,12 +1075,12 @@
 
                         <Button
                             android:id="@+id/studioSendTextButton"
-                            style="@style/Cm.Button.Solid"
+                            style="@style/Cm.Button.Tonal"
                             android:layout_width="wrap_content"
-                            android:layout_height="48dp"
-                            android:layout_marginStart="8dp"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="16dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginStart="@dimen/space_2"
+                            android:paddingStart="@dimen/space_4"
+                            android:paddingEnd="@dimen/space_4"
                             android:text="Send"
                             android:textSize="14sp" />
                     </LinearLayout>
@@ -970,12 +1109,12 @@
                         <TextView
                             android:id="@+id/filterAll"
                             android:layout_width="wrap_content"
-                            android:layout_height="36dp"
+                            android:layout_height="40dp"
                             android:background="@drawable/bg_chip_selected"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="center"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="16dp"
+                            android:paddingStart="@dimen/space_4"
+                            android:paddingEnd="@dimen/space_4"
                             android:text="All"
                             android:textColor="@color/accent"
                             android:textSize="13sp" />
@@ -983,13 +1122,13 @@
                         <TextView
                             android:id="@+id/filterAi"
                             android:layout_width="wrap_content"
-                            android:layout_height="36dp"
-                            android:layout_marginStart="8dp"
-                            android:background="@drawable/bg_chip"
+                            android:layout_height="40dp"
+                            android:layout_marginStart="@dimen/space_2"
+                            android:background="@drawable/bg_chip_tonal"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="center"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="16dp"
+                            android:paddingStart="@dimen/space_4"
+                            android:paddingEnd="@dimen/space_4"
                             android:text="AI calls"
                             android:textColor="@color/ink"
                             android:textSize="13sp" />
@@ -997,13 +1136,13 @@
                         <TextView
                             android:id="@+id/filterMessages"
                             android:layout_width="wrap_content"
-                            android:layout_height="36dp"
-                            android:layout_marginStart="8dp"
-                            android:background="@drawable/bg_chip"
+                            android:layout_height="40dp"
+                            android:layout_marginStart="@dimen/space_2"
+                            android:background="@drawable/bg_chip_tonal"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="center"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="16dp"
+                            android:paddingStart="@dimen/space_4"
+                            android:paddingEnd="@dimen/space_4"
                             android:text="Messages"
                             android:textColor="@color/ink"
                             android:textSize="13sp" />
@@ -1011,13 +1150,13 @@
                         <TextView
                             android:id="@+id/filterRecordings"
                             android:layout_width="wrap_content"
-                            android:layout_height="36dp"
-                            android:layout_marginStart="8dp"
-                            android:background="@drawable/bg_chip"
+                            android:layout_height="40dp"
+                            android:layout_marginStart="@dimen/space_2"
+                            android:background="@drawable/bg_chip_tonal"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="center"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="16dp"
+                            android:paddingStart="@dimen/space_4"
+                            android:paddingEnd="@dimen/space_4"
                             android:text="Recordings"
                             android:textColor="@color/ink"
                             android:textSize="13sp" />
@@ -1051,6 +1190,79 @@
                 android:orientation="vertical"
                 android:visibility="gone">
 
+                <!-- Appearance Picker (System / Light / Dark) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Cm.SectionLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Appearance" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/themeModeSystem"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginEnd="@dimen/space_1"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_chip_selected"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:text="System"
+                            android:textColor="@color/accent"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/themeModeLight"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginStart="@dimen/space_1"
+                            android:layout_marginEnd="@dimen/space_1"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_chip_tonal"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:text="Light"
+                            android:textColor="@color/ink"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/themeModeDark"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginStart="@dimen/space_1"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_chip_tonal"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:text="Dark"
+                            android:textColor="@color/ink"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="@dimen/space_6"
+                    android:layout_marginBottom="@dimen/space_6"
+                    android:background="@color/line" />
+
                 <!-- Voice AI Engine -->
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -1058,7 +1270,7 @@
                     android:orientation="vertical">
 
                     <TextView
-                        style="@style/Cm.Heading"
+                        style="@style/Cm.SectionLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="AI engine" />
@@ -1168,7 +1380,7 @@
                     android:orientation="vertical">
 
                     <TextView
-                        style="@style/Cm.Heading"
+                        style="@style/Cm.SectionLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Receptionist and SIM" />
@@ -1178,6 +1390,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
                         android:gravity="center_vertical"
+                        android:minHeight="@dimen/touch_min"
                         android:orientation="horizontal">
 
                         <TextView
@@ -1189,6 +1402,7 @@
 
                         <Switch
                             android:id="@+id/settingsAutoAnswerSwitch"
+                            style="@style/Cm.Switch"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
                     </LinearLayout>
@@ -1412,6 +1626,7 @@
 
                         <Switch
                             android:id="@+id/callRecordingSwitch"
+                            style="@style/Cm.Switch"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content" />
                     </LinearLayout>
@@ -1426,13 +1641,12 @@
 
                     <Button
                         android:id="@+id/openRecordingsButton"
-                        style="@style/Cm.Button"
+                        style="@style/Cm.Button.Tonal"
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
+                        android:layout_height="@dimen/touch_min"
                         android:layout_marginTop="12dp"
-                        android:minHeight="40dp"
                         android:text="Open recordings"
-                        android:textSize="13sp" />
+                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <View
@@ -1586,42 +1800,52 @@
         </LinearLayout>
     </ScrollView>
 
-    <!-- Docked Bottom Navigation Bar (Call / Studio / Logs / Config) -->
+    <!-- Docked Bottom Navigation Bar with Centered Icon Pill Indicators -->
     <LinearLayout
         android:id="@+id/navDock"
         android:layout_width="match_parent"
-        android:layout_height="64dp"
+        android:layout_height="@dimen/nav_bar_height"
         android:layout_gravity="bottom"
         android:background="@drawable/bg_nav_dock"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="8dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="8dp"
-        android:paddingBottom="8dp">
+        android:paddingStart="@dimen/space_2"
+        android:paddingTop="@dimen/space_2"
+        android:paddingEnd="@dimen/space_2"
+        android:paddingBottom="@dimen/space_2">
 
         <LinearLayout
             android:id="@+id/navCall"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:background="@drawable/bg_nav_pill_active"
+            android:background="@drawable/bg_ripple_row"
+            android:clickable="true"
+            android:focusable="true"
             android:gravity="center"
             android:orientation="vertical">
 
-            <ImageView
-                android:id="@+id/navCallIcon"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_call"
-                android:tint="@color/nav_active_text" />
+            <FrameLayout
+                android:id="@+id/navCallIndicator"
+                android:layout_width="@dimen/nav_indicator_w"
+                android:layout_height="@dimen/nav_indicator_h"
+                android:background="@drawable/bg_nav_indicator">
+
+                <ImageView
+                    android:id="@+id/navCallIcon"
+                    android:layout_width="@dimen/icon_md"
+                    android:layout_height="@dimen/icon_md"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_call"
+                    android:tint="@color/nav_active_text" />
+            </FrameLayout>
 
             <TextView
                 android:id="@+id/navCallLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="@dimen/space_1"
                 android:fontFamily="sans-serif-medium"
                 android:text="Call"
                 android:textColor="@color/nav_active_text"
@@ -1633,22 +1857,32 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:background="@drawable/bg_ripple_row"
+            android:clickable="true"
+            android:focusable="true"
             android:gravity="center"
             android:orientation="vertical">
 
-            <ImageView
-                android:id="@+id/navStudioIcon"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_studio"
-                android:tint="@color/muted" />
+            <FrameLayout
+                android:id="@+id/navStudioIndicator"
+                android:layout_width="@dimen/nav_indicator_w"
+                android:layout_height="@dimen/nav_indicator_h">
+
+                <ImageView
+                    android:id="@+id/navStudioIcon"
+                    android:layout_width="@dimen/icon_md"
+                    android:layout_height="@dimen/icon_md"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_studio"
+                    android:tint="@color/muted" />
+            </FrameLayout>
 
             <TextView
                 android:id="@+id/navStudioLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="@dimen/space_1"
                 android:fontFamily="sans-serif-medium"
                 android:text="Studio"
                 android:textColor="@color/muted"
@@ -1660,22 +1894,32 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:background="@drawable/bg_ripple_row"
+            android:clickable="true"
+            android:focusable="true"
             android:gravity="center"
             android:orientation="vertical">
 
-            <ImageView
-                android:id="@+id/navHistoryIcon"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_history"
-                android:tint="@color/muted" />
+            <FrameLayout
+                android:id="@+id/navHistoryIndicator"
+                android:layout_width="@dimen/nav_indicator_w"
+                android:layout_height="@dimen/nav_indicator_h">
+
+                <ImageView
+                    android:id="@+id/navHistoryIcon"
+                    android:layout_width="@dimen/icon_md"
+                    android:layout_height="@dimen/icon_md"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_history"
+                    android:tint="@color/muted" />
+            </FrameLayout>
 
             <TextView
                 android:id="@+id/navHistoryLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="@dimen/space_1"
                 android:fontFamily="sans-serif-medium"
                 android:text="Logs"
                 android:textColor="@color/muted"
@@ -1687,22 +1931,32 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:background="@drawable/bg_ripple_row"
+            android:clickable="true"
+            android:focusable="true"
             android:gravity="center"
             android:orientation="vertical">
 
-            <ImageView
-                android:id="@+id/navSettingsIcon"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_settings"
-                android:tint="@color/muted" />
+            <FrameLayout
+                android:id="@+id/navSettingsIndicator"
+                android:layout_width="@dimen/nav_indicator_w"
+                android:layout_height="@dimen/nav_indicator_h">
+
+                <ImageView
+                    android:id="@+id/navSettingsIcon"
+                    android:layout_width="@dimen/icon_md"
+                    android:layout_height="@dimen/icon_md"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_settings"
+                    android:tint="@color/muted" />
+            </FrameLayout>
 
             <TextView
                 android:id="@+id/navSettingsLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="@dimen/space_1"
                 android:fontFamily="sans-serif-medium"
                 android:text="Config"
                 android:textColor="@color/muted"
