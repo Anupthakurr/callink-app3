@@ -24,6 +24,13 @@ class CallNotificationActionReceiver : BroadcastReceiver() {
             CallNotificationManager.ACTION_ANSWER_AI -> {
                 CallMindBackend.answerWithAi(callId)
             }
+            CallNotificationManager.ACTION_CALLBACK -> {
+                val number = intent.getStringExtra(CallNotificationManager.EXTRA_NUMBER)?.trim().orEmpty()
+                CallNotificationManager.cancelMissed(context, callId)
+                if (number.isNotEmpty()) {
+                    CallMindBackend.placeCall(number, useAi = false) { _, _, _ -> }
+                }
+            }
         }
     }
 }

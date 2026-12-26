@@ -537,4 +537,27 @@ class CallMindCoreTest {
         assertTrue(!com.callmind.ai.agent.GeminiLiveCallAgent.shouldRetryDisconnect(1007, "invalid argument"))
         assertTrue(!com.callmind.ai.agent.GeminiLiveCallAgent.shouldRetryDisconnect(null, "API key not valid"))
     }
+
+    @Test
+    fun missedCallDetectionAndNotificationIdsWork() {
+        val mgr = com.callmind.ai.telecom.CallNotificationManager
+        val incoming = android.telecom.Call.Details.DIRECTION_INCOMING
+        val outgoing = android.telecom.Call.Details.DIRECTION_OUTGOING
+
+        assertTrue(mgr.isMissedCall(incoming, wasAnswered = false, wasRejected = false, android.telecom.DisconnectCause.MISSED))
+        assertTrue(mgr.isMissedCall(incoming, wasAnswered = false, wasRejected = false, android.telecom.DisconnectCause.CANCELED))
+        assertTrue(mgr.isMissedCall(incoming, wasAnswered = false, wasRejected = false, android.telecom.DisconnectCause.REMOTE))
+        assertTrue(mgr.isMissedCall(incoming, wasAnswered = false, wasRejected = false, android.telecom.DisconnectCause.UNKNOWN))
+        assertTrue(!mgr.isMissedCall(incoming, wasAnswered = true, wasRejected = false, android.telecom.DisconnectCause.REMOTE))
+        assertTrue(!mgr.isMissedCall(incoming, wasAnswered = false, wasRejected = true, android.telecom.DisconnectCause.REJECTED))
+        assertTrue(!mgr.isMissedCall(incoming, wasAnswered = false, wasRejected = false, android.telecom.DisconnectCause.REJECTED))
+        assertTrue(!mgr.isMissedCall(incoming, wasAnswered = false, wasRejected = false, android.telecom.DisconnectCause.LOCAL))
+        assertTrue(!mgr.isMissedCall(outgoing, wasAnswered = false, wasRejected = false, android.telecom.DisconnectCause.MISSED))
+
+        val activeId = mgr.notificationId("call_123")
+        val missedId = mgr.missedNotificationId("call_123")
+        assertTrue(activeId in 7200..11_295)
+        assertTrue(missedId in 12_000..16_095)
+        assertTrue(activeId != missedId)
+    }
 }

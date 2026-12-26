@@ -257,8 +257,11 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         bindViews()
         populateSettingsFields()
         applyDialIntent(intent)
-        selectTab(Tab.CALL)
-        if (savedInstanceState == null && intent.action != Intent.ACTION_DIAL) {
+        val openedFromNotification = applyOpenTabIntent(intent)
+        if (!openedFromNotification) {
+            selectTab(Tab.CALL)
+        }
+        if (savedInstanceState == null && intent.action != Intent.ACTION_DIAL && !openedFromNotification) {
             playLaunchAnimation()
         }
     }
@@ -267,6 +270,20 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         super.onNewIntent(intent)
         setIntent(intent)
         applyDialIntent(intent)
+        applyOpenTabIntent(intent)
+    }
+
+    private fun applyOpenTabIntent(intent: Intent?): Boolean {
+        val target = intent?.getStringExtra(com.callmind.ai.telecom.CallNotificationManager.EXTRA_OPEN_TAB)
+            ?: return false
+        intent.removeExtra(com.callmind.ai.telecom.CallNotificationManager.EXTRA_OPEN_TAB)
+        return when (target) {
+            "history" -> {
+                selectTab(Tab.HISTORY)
+                true
+            }
+            else -> false
+        }
     }
 
     override fun onResume() {

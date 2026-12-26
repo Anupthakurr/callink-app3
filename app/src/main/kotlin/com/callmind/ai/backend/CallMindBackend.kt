@@ -15,6 +15,7 @@ import com.callmind.ai.audio.CallAudioBridge
 import com.callmind.ai.audio.CallRecorder
 import com.callmind.ai.audio.MediaStream
 import com.callmind.ai.telecom.CallCommandController
+import com.callmind.ai.telecom.CallNotificationManager
 import com.callmind.ai.telecom.CallRegistry
 import org.json.JSONArray
 import org.json.JSONObject
@@ -63,6 +64,7 @@ object CallMindBackend {
     private val aiVoices = ConcurrentHashMap<String, String>()
     private val autoAnswerScheduled = ConcurrentHashMap.newKeySet<String>()
     private val audioProcessingRequested = ConcurrentHashMap.newKeySet<String>()
+    private val missedNotified = ConcurrentHashMap.newKeySet<String>()
     private val wakeLockRefs = ConcurrentHashMap.newKeySet<String>()
     private val lastCallStates = ConcurrentHashMap<String, Int>()
     private val knowledgeLock = Any()
@@ -701,10 +703,23 @@ object CallMindBackend {
     fun onCallRemoved(callId: String, call: Call) {
         val code = call.details.disconnectCause.code
         val causeLabel = disconnectCauseName(code)
-        val event = if (CallRegistry.wasRejected(callId) || code == DisconnectCause.REJECTED) {
+        val record = db.getCall(callId)
+        val wasAnswered = !record?.answeredAt.isNullOrBlank()
+        val wasRejected = CallRegistry.wasRejected(callId) || code == DisconnectCause.REJECTED
+        val event = if (wasRejected) {
             "call.rejected"
         } else {
             "call.disconnected"
+        }
+        val direction = call.details?.callDirection
+            ?: if (record?.direction == "incoming") Call.Details.DIRECTION_INCOMING else Call.Details.DIRECTION_UNKNOWN
+        if (
+            missedNotified.add(callId) &&
+            CallNotificationManager.isMissedCall(direction, wasAnswered, wasRejected, code)
+        ) {
+            appContext?.let { ctx ->
+                CallNotificationManager.showMissedCall(ctx, callId, call, record?.remoteNumber)
+            }
         }
         db.updateCallState(
             callId = callId,
