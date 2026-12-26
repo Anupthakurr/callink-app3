@@ -1,8 +1,11 @@
 package com.callmind.ai.backend
 
 import android.content.Context
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.telecom.Call
 import android.telecom.DisconnectCause
 import android.util.Log
@@ -60,8 +63,12 @@ object CallMindBackend {
     private val aiVoices = ConcurrentHashMap<String, String>()
     private val autoAnswerScheduled = ConcurrentHashMap.newKeySet<String>()
     private val audioProcessingRequested = ConcurrentHashMap.newKeySet<String>()
+    private val wakeLockRefs = ConcurrentHashMap.newKeySet<String>()
     private val lastCallStates = ConcurrentHashMap<String, Int>()
     private val knowledgeLock = Any()
+
+    private var callWakeLock: PowerManager.WakeLock? = null
+    private var callWifiLock: WifiManager.WifiLock? = null
 
     @Volatile
     private var cachedKnowledgeDocs: List<KnowledgeDoc> = emptyList()
@@ -349,6 +356,7 @@ object CallMindBackend {
         db.addEvent(callId, "call.queued", mapOf("number" to cleanNumber, "mode" to record.mode))
         if (useAi) {
             aiRequested.add(callId)
+            acquireCallLocks(callId)
             record.prompt?.let { aiPrompts[callId] = it }
             record.voice?.let { aiVoices[callId] = it }
             updateLiveState(AgentLiveState(callId = callId, status = "waiting", audioStatus = "idle"))
@@ -358,6 +366,7 @@ object CallMindBackend {
         controller.dial(callId, cleanNumber, useAi, record.prompt, record.voice, targetAccountId) { result ->
             if (!result.ok) {
                 aiRequested.remove(callId)
+                releaseCallLocks(callId)
                 db.updateCallState(callId, "failed", endedAt = Instant.now().toString())
                 db.addEvent(callId, "call.failed", mapOf("reason" to (result.error ?: "dial_failed")))
                 if (liveAgentState.callId == callId) {
@@ -386,6 +395,7 @@ object CallMindBackend {
             return
         }
         aiRequested.add(callId)
+        acquireCallLocks(callId)
         prompt?.trim()?.takeIf { it.isNotEmpty() }?.let { aiPrompts[callId] = it }
         db.updateCallMode(callId, "ai", prompt)
         db.addEvent(callId, "ai.requested", mapOf("source" to "answer_with_ai"))
@@ -407,6 +417,7 @@ object CallMindBackend {
         CallAudioBridge.stopCallAudio(callId)
         mediaSockets.remove(callId)?.close()
         controller.exitAudioProcessing(callId)
+        releaseCallLocks(callId)
         db.addEvent(callId, "ai.stopped", emptyMap())
         if (liveAgentState.callId == callId) {
             updateLiveState(liveAgentState.copy(status = "ended", audioStatus = "idle"))
@@ -657,11 +668,14 @@ object CallMindBackend {
             autoAnswerScheduled.add(callId)
         ) {
             val delayMs = (cfg.autoAnswerDelaySec * 1000L).coerceAtLeast(300L)
+            acquireCallLocks(callId)
             db.addEvent(callId, "ai.auto_answer_scheduled", mapOf("delayMs" to delayMs.toString()))
             mainHandler.postDelayed({
                 val current = CallRegistry.get(callId)
                 if (current != null && CallRegistry.androidState(current) == Call.STATE_RINGING && settingsStore.load().autoAnswer) {
                     answerWithAi(callId)
+                } else {
+                    releaseCallLocks(callId)
                 }
             }, delayMs)
         }
@@ -726,6 +740,7 @@ object CallMindBackend {
             return
         }
         if (activeAgents.containsKey(callId)) return
+        acquireCallLocks(callId)
 
         val record = db.getCall(callId)
         val direction = record?.direction ?: "incoming"
@@ -806,6 +821,9 @@ object CallMindBackend {
                     db.saveTranscript(callId, lines)
                     notifyListeners()
                 },
+                onDebugEvent = { event, payload ->
+                    db.addEvent(callId, event, payload)
+                },
             ),
         )
         activeAgents[callId] = agent
@@ -837,6 +855,52 @@ object CallMindBackend {
         mediaSockets.remove(callId)?.close()
         activeAgents.remove(callId)?.stop()
         finishRecorderAsync(callId)
+        releaseCallLocks(callId)
+    }
+
+    /** Keeps CPU and Wi-Fi awake while ringing/answering and during active AI calls (screen off). */
+    private fun acquireCallLocks(callId: String) {
+        val ctx = appContext ?: return
+        synchronized(lock) {
+            wakeLockRefs.add(callId)
+            val maxMs = ((settingsStore.load().maxCallMinutes + 2).coerceIn(5, 35)) * 60_000L
+            if (callWakeLock == null) {
+                val pm = ctx.getSystemService(PowerManager::class.java)
+                callWakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GoCallAI:AiCall")?.apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (callWakeLock?.isHeld != true) {
+                runCatching { callWakeLock?.acquire(maxMs) }
+                    .onFailure { Log.w(TAG, "could not acquire wake lock", it) }
+            }
+            if (callWifiLock == null) {
+                val wm = ctx.getSystemService(WifiManager::class.java)
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    @Suppress("DEPRECATION")
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                callWifiLock = wm?.createWifiLock(mode, "GoCallAI:AiCallWifi")?.apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (callWifiLock?.isHeld != true) {
+                runCatching { callWifiLock?.acquire() }
+                    .onFailure { Log.w(TAG, "could not acquire wifi lock", it) }
+            }
+        }
+    }
+
+    private fun releaseCallLocks(callId: String) {
+        synchronized(lock) {
+            wakeLockRefs.remove(callId)
+            if (wakeLockRefs.isEmpty()) {
+                runCatching { if (callWakeLock?.isHeld == true) callWakeLock?.release() }
+                runCatching { if (callWifiLock?.isHeld == true) callWifiLock?.release() }
+            }
+        }
     }
 
     private fun createRecorderIfEnabled(callId: String, cfg: AppSettings): CallRecorder? {

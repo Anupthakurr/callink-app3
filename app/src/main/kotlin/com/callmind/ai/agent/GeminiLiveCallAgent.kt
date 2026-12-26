@@ -47,6 +47,7 @@ class GeminiLiveCallAgent(private val options: Options) {
         val onMessageSaved: (SavedMessage) -> Unit,
         val onHangupRequested: () -> Unit,
         val onEnded: (lines: List<TranscriptLine>) -> Unit,
+        val onDebugEvent: ((event: String, payload: Map<String, String>) -> Unit)? = null,
     )
 
     private val client = OkHttpClient.Builder()
@@ -75,7 +76,11 @@ class GeminiLiveCallAgent(private val options: Options) {
     private var maxDurationTask: ScheduledFuture<*>? = null
     private var hangupTask: ScheduledFuture<*>? = null
     private var reconnectTask: ScheduledFuture<*>? = null
+    private var setupTimeoutTask: ScheduledFuture<*>? = null
     private var lastResamplerRate = 24_000
+
+    @Volatile
+    private var socketStartedAtMs = 0L
 
     @Volatile
     private var reconnectAttempts = 0
@@ -95,6 +100,17 @@ class GeminiLiveCallAgent(private val options: Options) {
 
     private fun openSocket() {
         if (closed.get()) return
+        socketStartedAtMs = System.currentTimeMillis()
+        setupTimeoutTask?.cancel(false)
+        setupTimeoutTask = scheduler.schedule({
+            if (!closed.get() && !setupReady.get() && !hangupRequested.get()) {
+                val elapsed = System.currentTimeMillis() - socketStartedAtMs
+                options.onDebugEvent?.invoke("ai.setup_timeout", mapOf("ms" to elapsed.toString()))
+                if (!tryReconnect(null, "setup_timeout")) {
+                    fail("Gemini setup timed out after ${elapsed}ms")
+                }
+            }
+        }, SETUP_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         val request = Request.Builder()
             .url(GeminiLiveProtocol.buildWsUrl(options.apiKey))
             .build()
@@ -133,6 +149,7 @@ class GeminiLiveCallAgent(private val options: Options) {
         maxDurationTask?.cancel(false)
         hangupTask?.cancel(false)
         reconnectTask?.cancel(false)
+        setupTimeoutTask?.cancel(false)
         runCatching { socket?.close(1000, "call_ended") }
         socket = null
         scheduler.shutdownNow()
@@ -160,9 +177,12 @@ class GeminiLiveCallAgent(private val options: Options) {
 
         if (root.has("setupComplete")) {
             setupReady.set(true)
+            setupTimeoutTask?.cancel(false)
             val recovered = reconnectAttempts > 0
             reconnectAttempts = 0
-            Log.i(TAG, "Gemini Live setupComplete for ${options.callId} (recovered=$recovered)")
+            val elapsed = System.currentTimeMillis() - socketStartedAtMs
+            options.onDebugEvent?.invoke("ai.setup_complete", mapOf("ms" to elapsed.toString(), "recovered" to recovered.toString()))
+            Log.i(TAG, "Gemini Live setupComplete for ${options.callId} in ${elapsed}ms (recovered=$recovered)")
             if (recovered) {
                 options.onStatus("live", null)
                 resumeAfterReconnect()
@@ -323,6 +343,7 @@ class GeminiLiveCallAgent(private val options: Options) {
         maxDurationTask?.cancel(false)
         hangupTask?.cancel(false)
         reconnectTask?.cancel(false)
+        setupTimeoutTask?.cancel(false)
         runCatching { socket?.close(1011, "error") }
         socket = null
         scheduler.shutdownNow()
@@ -339,9 +360,11 @@ class GeminiLiveCallAgent(private val options: Options) {
         val attempt = ++reconnectAttempts
         val delayMs = RECONNECT_DELAYS_MS[(attempt - 1).coerceAtMost(RECONNECT_DELAYS_MS.lastIndex)]
         setupReady.set(false)
+        setupTimeoutTask?.cancel(false)
         synchronized(outBuffer) { outBuffer.reset() }
         runCatching { socket?.cancel() }
         socket = null
+        options.onDebugEvent?.invoke("ai.reconnecting", mapOf("attempt" to attempt.toString(), "reason" to reason.take(80)))
         Log.w(TAG, "transient Gemini drop for ${options.callId} ($reason); retry $attempt/$MAX_RECONNECT_ATTEMPTS in ${delayMs}ms")
         options.onStatus("reconnecting", "Network changed — reconnecting AI ($attempt/$MAX_RECONNECT_ATTEMPTS)...")
         reconnectTask = scheduler.schedule({
@@ -368,7 +391,9 @@ class GeminiLiveCallAgent(private val options: Options) {
     private val listener = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
             if (webSocket !== socket || closed.get()) return
-            Log.i(TAG, "Gemini Live socket opened for ${options.callId}")
+            val elapsed = System.currentTimeMillis() - socketStartedAtMs
+            options.onDebugEvent?.invoke("ai.ws_open", mapOf("ms" to elapsed.toString()))
+            Log.i(TAG, "Gemini Live socket opened for ${options.callId} in ${elapsed}ms")
             val setup = GeminiLiveProtocol.buildSetupMessage(
                 model = options.model,
                 voice = options.voice,
@@ -423,6 +448,7 @@ class GeminiLiveCallAgent(private val options: Options) {
     companion object {
         private const val TAG = "GeminiLiveCallAgent"
         private const val MAX_RECONNECT_ATTEMPTS = 3
+        private const val SETUP_TIMEOUT_MS = 10_000L
         private val RECONNECT_DELAYS_MS = longArrayOf(800L, 1_600L, 2_800L)
 
         internal fun shouldRetryDisconnect(code: Int?, errorMessage: String?): Boolean {
