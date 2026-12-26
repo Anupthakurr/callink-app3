@@ -61,6 +61,7 @@ object CallMindBackend {
     private val mediaSockets = ConcurrentHashMap<String, EmbeddedWebSocket>()
     private val aiRequested = ConcurrentHashMap.newKeySet<String>()
     private val aiPrompts = ConcurrentHashMap<String, String>()
+    private val aiSystemPromptOverrides = ConcurrentHashMap<String, String>()
     private val aiVoices = ConcurrentHashMap<String, String>()
     private val autoAnswerScheduled = ConcurrentHashMap.newKeySet<String>()
     private val audioProcessingRequested = ConcurrentHashMap.newKeySet<String>()
@@ -89,6 +90,16 @@ object CallMindBackend {
     private var testStartedAtMs: Long = 0L
 
     @Volatile
+    private var cachedSalesDocs: List<KnowledgeDoc> = emptyList()
+
+    @Volatile
+    private var cachedSalesKnowledge: KnowledgeExtractor.GroundedContext =
+        KnowledgeExtractor.GroundedContext("", 0, 0, 0, truncated = false)
+
+    @Volatile
+    var onSalesCallFinished: ((callId: String, wasAnswered: Boolean, causeLabel: String, outcome: String?, summary: String?) -> Unit)? = null
+
+    @Volatile
     var liveAgentState: AgentLiveState = AgentLiveState()
         private set
 
@@ -103,9 +114,11 @@ object CallMindBackend {
         }
         KnowledgeExtractor.initPdfBox(context.applicationContext)
         reloadKnowledgeCache()
+        reloadSalesKnowledgeCache()
         startInternalMediaServer()
         CallAudioBridge.onStatusChanged = { _, _ -> notifyListeners() }
         CallAudioBridge.initialize(context.applicationContext)
+        com.callmind.ai.sales.SalesQueueManager.initialize(context.applicationContext)
     }
 
     fun addListener(listener: StateListener) {
@@ -245,6 +258,74 @@ object CallMindBackend {
         )
     }
 
+    // ---- Sales Scheme Docs & Queue DB Accessors ----
+
+    fun listSalesLeads(): List<com.callmind.ai.sales.SalesLead> = db.listSalesLeads()
+
+    fun insertSalesLeads(leads: List<com.callmind.ai.sales.SalesLead>) = db.insertSalesLeads(leads)
+
+    fun nextSalesLeadPosition(): Int = db.nextSalesLeadPosition()
+
+    fun updateSalesLead(
+        leadId: String,
+        status: String,
+        callId: String? = null,
+        summary: String? = null,
+        incrementAttempts: Boolean = false,
+    ) = db.updateSalesLead(leadId, status, callId, summary, incrementAttempts)
+
+    fun deleteSalesLead(leadId: String) = db.deleteSalesLead(leadId)
+
+    fun clearSalesLeads() = db.clearSalesLeads()
+
+    fun listSalesSchemeDocs(): List<KnowledgeDoc> = cachedSalesDocs
+
+    fun salesSchemeContext(includeGlobalKb: Boolean = false): String {
+        val salesText = cachedSalesKnowledge.text
+        if (!includeGlobalKb || cachedKnowledge.text.isBlank()) return salesText
+        if (salesText.isBlank()) return cachedKnowledge.text
+        return "$salesText\n\n${cachedKnowledge.text}"
+    }
+
+    fun addSalesSchemeDocument(fileName: String, bytes: ByteArray, mimeType: String? = null): KnowledgeDoc {
+        val cleanName = fileName.trim().ifBlank { "scheme.txt" }
+        val extracted = KnowledgeExtractor.extract(cleanName, bytes, mimeType)
+        val doc = KnowledgeDoc(
+            id = "sdoc_${UUID.randomUUID().toString().take(12)}",
+            name = cleanName,
+            mimeType = mimeType?.takeIf { it.isNotBlank() },
+            ext = extracted.ext,
+            sizeBytes = bytes.size.toLong(),
+            content = extracted.text,
+            charCount = extracted.charCount,
+            tokenCount = extracted.tokenCount,
+            enabled = true,
+            createdAt = Instant.now().toString(),
+        )
+        synchronized(knowledgeLock) {
+            db.upsertSalesSchemeDoc(doc)
+            reloadSalesKnowledgeCache()
+        }
+        notifyListeners()
+        return doc.copy(content = "")
+    }
+
+    fun deleteSalesSchemeDoc(docId: String): Boolean {
+        val deleted = synchronized(knowledgeLock) {
+            val ok = db.deleteSalesSchemeDoc(docId)
+            if (ok) reloadSalesKnowledgeCache()
+            ok
+        }
+        if (deleted) notifyListeners()
+        return deleted
+    }
+
+    private fun reloadSalesKnowledgeCache() {
+        val fullDocs = db.listSalesSchemeDocs(includeContent = true)
+        cachedSalesKnowledge = KnowledgeExtractor.buildGroundedContext(fullDocs)
+        cachedSalesDocs = fullDocs.map { it.copy(content = "") }
+    }
+
     fun listCalls(limit: Int = 100, modeFilter: String? = null): List<CallRecord> =
         db.listCalls(limit, modeFilter)
 
@@ -329,6 +410,7 @@ object CallMindBackend {
         prompt: String? = null,
         voice: String? = null,
         phoneAccountId: String? = null,
+        systemPromptOverride: String? = null,
         callback: (Boolean, String?, String?) -> Unit, // (ok, callId, error)
     ) {
         val cleanNumber = number.trim()
@@ -360,6 +442,7 @@ object CallMindBackend {
             aiRequested.add(callId)
             acquireCallLocks(callId)
             record.prompt?.let { aiPrompts[callId] = it }
+            systemPromptOverride?.trim()?.takeIf { it.isNotEmpty() }?.let { aiSystemPromptOverrides[callId] = it }
             record.voice?.let { aiVoices[callId] = it }
             updateLiveState(AgentLiveState(callId = callId, status = "waiting", audioStatus = "idle"))
         }
@@ -721,6 +804,7 @@ object CallMindBackend {
                 CallNotificationManager.showMissedCall(ctx, callId, call, record?.remoteNumber)
             }
         }
+        val savedMsg = db.getMessage(callId)
         db.updateCallState(
             callId = callId,
             state = "disconnected",
@@ -729,6 +813,8 @@ object CallMindBackend {
         )
         db.addEvent(callId, event, mapOf("disconnectCause" to causeLabel))
         cleanupCall(callId)
+        lastCallStates.remove(callId)
+        onSalesCallFinished?.invoke(callId, wasAnswered, causeLabel, savedMsg?.outcome, savedMsg?.reason)
         notifyListeners()
     }
 
@@ -763,8 +849,10 @@ object CallMindBackend {
         val customPrompt = aiPrompts[callId] ?: record?.prompt
         val voice = aiVoices[callId] ?: record?.voice ?: cfg.voice
         val groundKb = cachedKnowledge.text
-        val systemPrompt = if (direction == "outgoing") {
-            PromptBuilder.outgoingPrompt(
+        val overrideSys = aiSystemPromptOverrides[callId]
+        val systemPrompt = when {
+            !overrideSys.isNullOrBlank() -> overrideSys
+            direction == "outgoing" -> PromptBuilder.outgoingPrompt(
                 cfg.ownerName,
                 customPrompt.orEmpty(),
                 cfg.outboundIntro,
@@ -772,8 +860,7 @@ object CallMindBackend {
                 groundKb,
                 cfg.defaultLanguage,
             )
-        } else {
-            PromptBuilder.incomingPrompt(
+            else -> PromptBuilder.incomingPrompt(
                 cfg.ownerName,
                 cfg.ownerAbout,
                 customPrompt,
@@ -861,12 +948,17 @@ object CallMindBackend {
 
     private fun cleanupCall(callId: String) {
         autoAnswerScheduled.remove(callId)
-        audioProcessingRequested.remove(callId)
-        lastCallStates.remove(callId)
+        val hadAudio = audioProcessingRequested.remove(callId) ||
+            aiRequested.contains(callId) ||
+            mediaSockets.containsKey(callId) ||
+            activeAgents.containsKey(callId)
         aiRequested.remove(callId)
         aiPrompts.remove(callId)
+        aiSystemPromptOverrides.remove(callId)
         aiVoices.remove(callId)
-        CallAudioBridge.stopCallAudio(callId)
+        if (hadAudio) {
+            CallAudioBridge.stopCallAudio(callId)
+        }
         mediaSockets.remove(callId)?.close()
         activeAgents.remove(callId)?.stop()
         finishRecorderAsync(callId)

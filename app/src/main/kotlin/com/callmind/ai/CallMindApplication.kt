@@ -9,7 +9,7 @@ import com.callmind.ai.ui.ThemeHelper
 class CallMindApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        ThemeHelper.applySaved(this)
+        ThemeHelper.clearLegacyNightOverrideIfNeeded(this)
         val report = AppSecurity.check(this)
         if (!BuildConfig.DEBUG && report.tampered) {
             return

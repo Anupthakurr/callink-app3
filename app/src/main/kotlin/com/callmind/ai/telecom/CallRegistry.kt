@@ -157,8 +157,10 @@ object CallRegistry {
         }.map { it.key }
         if (dead.isNotEmpty()) {
             dead.forEach { id ->
-                callsById.remove(id)?.let { idsByCall.remove(it) }
-                rejectedCallIds.remove(id)
+                // Remove from callsById so UI buttons never target a zombie call,
+                // but keep idsByCall intact until onCallRemoved() calls remove(call)
+                // so disconnectCause, missed-call alerts, and Sales queue callbacks fire.
+                callsById.remove(id)
             }
         }
     }

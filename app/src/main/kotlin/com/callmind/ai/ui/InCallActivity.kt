@@ -66,7 +66,8 @@ class InCallActivity : Activity(), CallRegistry.Listener, CallMindBackend.StateL
     }
 
     override fun attachBaseContext(newBase: android.content.Context) {
-        super.attachBaseContext(ThemeHelper.wrapContext(newBase))
+        super.attachBaseContext(newBase)
+        ThemeHelper.applyActivityOverride(this, newBase)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

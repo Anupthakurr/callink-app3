@@ -648,6 +648,443 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- ================= TAB 2: SALES QUEUE ================= -->
+            <LinearLayout
+                android:id="@+id/tabSales"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <!-- Campaign Status & Progress -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:id="@+id/salesStatusDot"
+                            android:layout_width="8dp"
+                            android:layout_height="8dp"
+                            android:background="@drawable/dot" />
+
+                        <TextView
+                            android:id="@+id/salesStatusText"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/space_2"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:text="Add numbers to start"
+                            android:textColor="@color/ink"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/salesMetricsText"
+                        style="@style/Cm.Muted"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFeatureSettings="tnum"
+                        android:text="0/0 done, 0 interested, 0 queued"
+                        android:textSize="12sp" />
+
+                    <ProgressBar
+                        android:id="@+id/salesProgressBar"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="3dp"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:max="1"
+                        android:progress="0"
+                        android:progressDrawable="@drawable/bg_progress_horizontal" />
+
+                    <Button
+                        android:id="@+id/salesPrimaryButton"
+                        style="@style/Cm.Button.Ai"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/btn_height_primary"
+                        android:layout_marginTop="@dimen/space_4"
+                        android:text="Start queue"
+                        android:textSize="15sp" />
+
+                    <LinearLayout
+                        android:id="@+id/salesRunningControlsRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <Button
+                            android:id="@+id/salesSkipButton"
+                            style="@style/Cm.Button.Tonal"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginEnd="@dimen/space_1"
+                            android:layout_weight="1"
+                            android:text="Skip"
+                            android:textSize="13sp" />
+
+                        <Button
+                            android:id="@+id/salesCallNowButton"
+                            style="@style/Cm.Button"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginStart="@dimen/space_1"
+                            android:layout_marginEnd="@dimen/space_1"
+                            android:layout_weight="1"
+                            android:text="Call now"
+                            android:textSize="13sp"
+                            android:visibility="gone" />
+
+                        <Button
+                            android:id="@+id/salesStopButton"
+                            style="@style/Cm.Button"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginStart="@dimen/space_1"
+                            android:layout_weight="1"
+                            android:text="Stop"
+                            android:textColor="@color/bad"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Cm.Muted"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:text="Disclose automated calling and ensure recipient consent before starting."
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="@dimen/space_5"
+                    android:layout_marginBottom="@dimen/space_5"
+                    android:background="@color/line" />
+
+                <!-- Scheme / Offer Document -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Cm.SectionLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Scheme document" />
+
+                    <TextView
+                        style="@style/Cm.Muted"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Upload .pdf, .docx, .txt, .md, .csv, or .json describing the offer, pricing, and terms."
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/salesUploadSchemeButton"
+                        style="@style/Cm.Button.Tonal"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/touch_min"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:text="Upload scheme doc"
+                        android:textSize="14sp" />
+
+                    <LinearLayout
+                        android:id="@+id/salesSchemeLoadingRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:background="@drawable/bg_status_tile"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="@dimen/space_3"
+                        android:visibility="gone">
+
+                        <com.callmind.ai.ui.VoicePulseView
+                            android:id="@+id/salesSchemeLoadingWave"
+                            android:layout_width="32dp"
+                            android:layout_height="24dp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/space_3"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="Extracting scheme document..."
+                            android:textColor="@color/ink"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/salesSchemeDocsEmpty"
+                        style="@style/Cm.Muted"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:text="No scheme document uploaded yet."
+                        android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:id="@+id/salesSchemeDocsContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:orientation="vertical" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:gravity="center_vertical"
+                        android:minHeight="@dimen/touch_min"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/Cm.Body"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Also include Config knowledge base"
+                            android:textSize="13sp" />
+
+                        <Switch
+                            android:id="@+id/salesIncludeGlobalKbSwitch"
+                            style="@style/Cm.Switch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Cm.Label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:text="Pitch goal (optional)" />
+
+                    <EditText
+                        android:id="@+id/salesPitchInput"
+                        style="@style/Cm.Field"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:gravity="top|start"
+                        android:hint="Briefly explain the scheme benefits and ask if they want a callback from the team."
+                        android:importantForAutofill="no"
+                        android:inputType="textMultiLine|textCapSentences"
+                        android:maxLines="4"
+                        android:minLines="2" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Cm.Label"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Delay between calls (sec)" />
+
+                            <EditText
+                                android:id="@+id/salesDelayInput"
+                                style="@style/Cm.Field"
+                                android:layout_width="112dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_2"
+                                android:importantForAutofill="no"
+                                android:inputType="number"
+                                android:text="10" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="end|center_vertical"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Cm.Label"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Skip spam list" />
+
+                            <Switch
+                                android:id="@+id/salesSkipSpamSwitch"
+                                style="@style/Cm.Switch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_1"
+                                android:checked="true" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="@dimen/space_5"
+                    android:layout_marginBottom="@dimen/space_5"
+                    android:background="@color/line" />
+
+                <!-- Add Phone Numbers -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Cm.SectionLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Add phone numbers" />
+
+                    <TextView
+                        style="@style/Cm.Muted"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Paste numbers (or Name, Number), upload .csv / .txt / .vcf (export Excel as CSV), or pick contacts."
+                        android:textSize="12sp" />
+
+                    <EditText
+                        android:id="@+id/salesPasteInput"
+                        style="@style/Cm.Field"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="top|start"
+                        android:hint="Rahul Sharma, +91 98765 43210&#10;9811122233&#10;Priya - 9822233344"
+                        android:importantForAutofill="no"
+                        android:inputType="textMultiLine"
+                        android:maxLines="6"
+                        android:minLines="3" />
+
+                    <Button
+                        android:id="@+id/salesAddPastedButton"
+                        style="@style/Cm.Button.Tonal"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/touch_min"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:text="Preview and add pasted"
+                        android:textSize="14sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/salesUploadLeadsButton"
+                            style="@style/Cm.Button"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginEnd="@dimen/space_1"
+                            android:layout_weight="1"
+                            android:text="Upload CSV/TXT"
+                            android:textSize="13sp" />
+
+                        <Button
+                            android:id="@+id/salesPickContactsButton"
+                            style="@style/Cm.Button"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_marginStart="@dimen/space_1"
+                            android:layout_weight="1"
+                            android:text="From contacts"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="@dimen/space_5"
+                    android:layout_marginBottom="@dimen/space_4"
+                    android:background="@color/line" />
+
+                <!-- Queue List -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Cm.SectionLabel"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Call queue" />
+
+                    <Button
+                        android:id="@+id/salesRetryFailedButton"
+                        style="@style/Cm.Button.Tonal"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:minHeight="38dp"
+                        android:paddingStart="@dimen/space_3"
+                        android:paddingEnd="@dimen/space_3"
+                        android:text="Retry failed"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/salesClearQueueButton"
+                        style="@style/Cm.Button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:layout_marginStart="@dimen/space_2"
+                        android:minHeight="38dp"
+                        android:paddingStart="@dimen/space_3"
+                        android:paddingEnd="@dimen/space_3"
+                        android:text="Clear"
+                        android:textColor="@color/bad"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/salesQueueEmpty"
+                    style="@style/Cm.Muted"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_3"
+                    android:text="No phone numbers in the queue yet."
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:id="@+id/salesQueueContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_2"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
             <!-- ================= TAB 2: STUDIO ================= -->
             <LinearLayout
                 android:id="@+id/tabStudio"
@@ -1290,15 +1727,34 @@
                         android:layout_marginTop="16dp"
                         android:text="API key" />
 
-                    <EditText
-                        android:id="@+id/geminiKeyInput"
-                        style="@style/Cm.Field"
+                    <FrameLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:hint="AIza..."
-                        android:importantForAutofill="no"
-                        android:inputType="textPassword" />
+                        android:layout_marginTop="8dp">
+
+                        <EditText
+                            android:id="@+id/geminiKeyInput"
+                            style="@style/Cm.Field"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="AIza..."
+                            android:importantForAutofill="no"
+                            android:inputType="textPassword"
+                            android:paddingEnd="52dp"
+                            android:singleLine="true" />
+
+                        <ImageButton
+                            android:id="@+id/geminiKeyToggle"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:layout_gravity="end|center_vertical"
+                            android:background="@drawable/bg_ripple_row"
+                            android:contentDescription="Show API key"
+                            android:padding="12dp"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_eye"
+                            android:tint="@color/muted" />
+                    </FrameLayout>
 
                     <TextView
                         style="@style/Cm.Label"
@@ -1849,6 +2305,43 @@
                 android:fontFamily="sans-serif-medium"
                 android:text="Call"
                 android:textColor="@color/nav_active_text"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/navSales"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_ripple_row"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:id="@+id/navSalesIndicator"
+                android:layout_width="@dimen/nav_indicator_w"
+                android:layout_height="@dimen/nav_indicator_h">
+
+                <ImageView
+                    android:id="@+id/navSalesIcon"
+                    android:layout_width="@dimen/icon_md"
+                    android:layout_height="@dimen/icon_md"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_sales"
+                    android:tint="@color/muted" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/navSalesLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_1"
+                android:fontFamily="sans-serif-medium"
+                android:text="Sales"
+                android:textColor="@color/muted"
                 android:textSize="11sp" />
         </LinearLayout>
 

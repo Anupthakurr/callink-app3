@@ -560,4 +560,119 @@ class CallMindCoreTest {
         assertTrue(missedId in 12_000..16_095)
         assertTrue(activeId != missedId)
     }
+
+    @Test
+    fun leadImporterParsesTextCsvAndVcfWithDedupeAndSpamFlags() {
+        val spam = setOf(SpamClassifier.matchKey("+91 98111 22233"))
+        val freeText = com.callmind.ai.sales.LeadImporter.parseFreeText(
+            """
+            Rahul Sharma, +91 98765 43210
+            9876543210
+            Priya - 98111 22233
+            not a phone number
+            9822233344, 9833344455
+            """.trimIndent(),
+            spamKeys = spam,
+        )
+        assertEquals(4, freeText.leads.size)
+        assertEquals(1, freeText.duplicateCount)
+        assertEquals(1, freeText.invalidCount)
+        assertEquals(1, freeText.spamCount)
+        assertEquals("Rahul Sharma", freeText.leads[0].name)
+        assertTrue(freeText.leads[1].isSpam)
+
+        val csv = com.callmind.ai.sales.LeadImporter.parseCsv(
+            """
+            Customer Name,City,Mobile
+            Asha Verma,Pune,+91 90000 11111
+            Duplicate,Mumbai,9876543210
+            """.trimIndent(),
+            existingKeys = setOf(SpamClassifier.matchKey("9876543210")),
+        )
+        assertEquals(1, csv.leads.size)
+        assertEquals(1, csv.duplicateCount)
+        assertEquals("Asha Verma", csv.leads[0].name)
+        assertTrue(csv.leads[0].note.contains("City: Pune"))
+
+        val vcf = com.callmind.ai.sales.LeadImporter.parseVcf(
+            """
+            BEGIN:VCARD
+            VERSION:3.0
+            FN:Vikram Rao
+            TEL;TYPE=CELL:+91 99887 76655
+            END:VCARD
+            """.trimIndent(),
+        )
+        assertEquals(1, vcf.leads.size)
+        assertEquals("Vikram Rao", vcf.leads[0].name)
+        assertEquals("+919988776655", vcf.leads[0].number)
+    }
+
+    @Test
+    fun salesPromptAndQueueOutcomeHelpersWork() {
+        val prompt = PromptBuilder.salesPrompt(
+            ownerName = "Acme Finance",
+            pitchGoal = "Pitch the Diwali Gold Scheme",
+            leadName = "Rahul",
+            leadNote = "City: Delhi",
+            schemeKnowledge = "Zero processing fee until 31 Dec.",
+            defaultLanguage = "hi",
+        )
+        assertTrue(prompt.contains("Acme Finance"))
+        assertTrue(prompt.contains("Rahul"))
+        assertTrue(prompt.contains("City: Delhi"))
+        assertTrue(prompt.contains("Zero processing fee until 31 Dec."))
+        assertTrue(prompt.contains("do_not_call"))
+        assertTrue(prompt.contains("AI"))
+
+        val mgr = com.callmind.ai.sales.SalesQueueManager
+        assertEquals("do_not_call", mgr.mapOutcomeToLeadStatus(true, "remote", "do_not_call"))
+        assertEquals("not_interested", mgr.mapOutcomeToLeadStatus(true, "remote", "not_interested"))
+        assertEquals("callback_requested", mgr.mapOutcomeToLeadStatus(true, "remote", "callback_requested"))
+        assertEquals("interested", mgr.mapOutcomeToLeadStatus(true, "remote", "interested"))
+        assertEquals("voicemail", mgr.mapOutcomeToLeadStatus(true, "remote", "voicemail"))
+        assertEquals("no_answer", mgr.mapOutcomeToLeadStatus(false, "remote", null))
+        assertEquals("failed", mgr.mapOutcomeToLeadStatus(false, "error", null))
+        assertEquals("completed", mgr.mapOutcomeToLeadStatus(true, "remote", null))
+
+        val skipped = mutableListOf<String>()
+        val leads = listOf(
+            com.callmind.ai.sales.SalesLead("1", "Spam Co", "+919811122233", "9811122233", createdAt = "", updatedAt = ""),
+            com.callmind.ai.sales.SalesLead("2", "Valid Lead", "+919822233344", "9822233344", createdAt = "", updatedAt = ""),
+        )
+        val next = mgr.nextEligibleLead(leads, setOf("9811122233")) { skipped.add(it.id) }
+        assertEquals("2", next?.id)
+        assertEquals(listOf("1"), skipped)
+    }
+
+    @Test
+    fun aiHangupGuardRequiresExplicitGoodbyeOrTerminalOutcome() {
+        val agent = com.callmind.ai.agent.GeminiLiveCallAgent
+        // Ambiguous or continuing replies must NEVER allow AI hangup
+        assertTrue(!agent.shouldAllowAiHangup("Ja.", "completed"))
+        assertTrue(!agent.shouldAllowAiHangup("Yes", "completed"))
+        assertTrue(!agent.shouldAllowAiHangup("Yeah, sure", "completed"))
+        assertTrue(!agent.shouldAllowAiHangup("Okay", "message_taken"))
+        assertTrue(!agent.shouldAllowAiHangup("ठीक है।", "completed"))
+        assertTrue(!agent.shouldAllowAiHangup("No, I think you are wrong.", "completed"))
+        assertTrue(!agent.shouldAllowAiHangup("I want just to talk to you.", null))
+        assertTrue(!agent.shouldAllowAiHangup("Can you help me in doing the", "completed"))
+        assertTrue(!agent.shouldAllowAiHangup("Maybe later we can check", "completed"))
+        assertTrue(!agent.shouldAllowAiHangup("", "message_taken"))
+        // Explicit goodbyes / nothing-else / hang-up requests
+        assertTrue(agent.shouldAllowAiHangup("Okay, bye!", "completed"))
+        assertTrue(agent.shouldAllowAiHangup("Nothing else, thank you.", "completed"))
+        assertTrue(agent.shouldAllowAiHangup("Please hang up now.", null))
+        assertTrue(agent.shouldAllowAiHangup("Cut the call", null))
+        assertTrue(agent.shouldAllowAiHangup("Don't call me again", null))
+        assertTrue(agent.shouldAllowAiHangup("बाय", null))
+        assertTrue(agent.shouldAllowAiHangup("कुछ नहीं, बस इतना ही", null))
+        assertTrue(agent.shouldAllowAiHangup("फोन रख दो", null))
+        assertTrue(agent.shouldAllowAiHangup("theek hai rakh do", null))
+        // Terminal outcomes (opt-out / decline / voicemail)
+        assertTrue(agent.shouldAllowAiHangup("", "not_interested"))
+        assertTrue(agent.shouldAllowAiHangup("", "do_not_call"))
+        assertTrue(agent.shouldAllowAiHangup("the person you have called", "voicemail"))
+        assertTrue(agent.shouldAllowAiHangup("", "wrong_number"))
+    }
 }

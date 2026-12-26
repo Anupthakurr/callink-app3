@@ -85,6 +85,12 @@ class GeminiLiveCallAgent(private val options: Options) {
     @Volatile
     private var reconnectAttempts = 0
 
+    @Volatile
+    private var lastSavedOutcome: String? = null
+
+    @Volatile
+    private var lastSavedUrgency: String? = null
+
     fun start() {
         if (closed.get()) return
         options.onStatus("connecting", null)
@@ -92,6 +98,10 @@ class GeminiLiveCallAgent(private val options: Options) {
         maxDurationTask = scheduler.schedule({
             if (!closed.get()) {
                 Log.i(TAG, "max call duration reached for ${options.callId}")
+                options.onDebugEvent?.invoke(
+                    "ai.max_duration",
+                    mapOf("minutes" to options.maxDurationMinutes.toString()),
+                )
                 options.onHangupRequested()
                 stop()
             }
@@ -211,7 +221,12 @@ class GeminiLiveCallAgent(private val options: Options) {
                 handleInterruption()
             }
             val inText = content.optJSONObject("inputTranscription")?.optString("text").orEmpty()
-            if (inText.isNotEmpty()) appendTranscript("caller", inText)
+            if (inText.isNotEmpty()) {
+                if (inText.any { it.isLetterOrDigit() }) {
+                    cancelPendingHangup("caller_spoke")
+                }
+                appendTranscript("caller", inText)
+            }
         }
 
         root.optJSONObject("toolCall")?.optJSONArray("functionCalls")?.let { calls ->
@@ -233,6 +248,9 @@ class GeminiLiveCallAgent(private val options: Options) {
     private fun runTool(name: String, args: JSONObject): String {
         return when (name) {
             "take_message" -> {
+                val urgency = args.optClean("urgency")?.takeIf { it in setOf("low", "normal", "high") } ?: "normal"
+                lastSavedOutcome = "message_taken"
+                lastSavedUrgency = urgency
                 val msg = SavedMessage(
                     callId = options.callId,
                     remoteNumber = options.remoteNumber,
@@ -240,16 +258,19 @@ class GeminiLiveCallAgent(private val options: Options) {
                     callerName = args.optClean("caller_name"),
                     reason = args.optClean("reason"),
                     callbackNumber = args.optClean("callback_number"),
-                    urgency = args.optClean("urgency")?.takeIf { it in setOf("low", "normal", "high") } ?: "normal",
+                    urgency = urgency,
                     outcome = "message_taken",
                     takenAt = Instant.now().toString(),
                 )
                 options.onMessageSaved(msg)
-                "Message saved for ${options.ownerName}."
+                "Message saved for ${options.ownerName}. Keep the call open and ask if there is anything else before saying goodbye."
             }
             "save_call_summary" -> {
                 val outcome = args.optClean("outcome") ?: "completed"
                 val summary = args.optClean("summary")
+                val urgency = args.optClean("urgency")?.takeIf { it in setOf("low", "normal", "high") } ?: "normal"
+                lastSavedOutcome = outcome.lowercase()
+                lastSavedUrgency = urgency
                 val msg = SavedMessage(
                     callId = options.callId,
                     remoteNumber = options.remoteNumber,
@@ -257,15 +278,32 @@ class GeminiLiveCallAgent(private val options: Options) {
                     callerName = args.optClean("person_name"),
                     reason = summary,
                     callbackNumber = args.optClean("callback_number"),
-                    urgency = args.optClean("urgency")?.takeIf { it in setOf("low", "normal", "high") } ?: "normal",
+                    urgency = urgency,
                     outcome = outcome,
                     takenAt = Instant.now().toString(),
                 )
                 options.onMessageSaved(msg)
-                "Call summary saved."
+                "Call summary saved. Do not hang up yet unless the other person has confirmed they are finished or asked to end the call."
             }
             "end_call" -> {
+                val lastCallerText = synchronized(transcriptLines) {
+                    transcriptLines.lastOrNull { it.role == "caller" }?.text.orEmpty()
+                }
+                if (!shouldAllowAiHangup(lastCallerText, lastSavedOutcome)) {
+                    Log.i(
+                        TAG,
+                        "blocked AI end_call for ${options.callId} (outcome=$lastSavedOutcome, lastCaller='${lastCallerText.take(60)}')",
+                    )
+                    options.onDebugEvent?.invoke(
+                        "ai.hangup_blocked",
+                        mapOf("outcome" to lastSavedOutcome.orEmpty()),
+                    )
+                    return "Call NOT ended: the other person has NOT said goodbye, declined, or asked to hang up. " +
+                        "Do NOT say goodbye or disconnect. Remember that a short 'yes', 'yeah', 'ja', 'haan', or 'okay' " +
+                        "after 'is there anything else?' means they DO want to keep talking. Respond warmly and continue listening."
+                }
                 if (hangupRequested.compareAndSet(false, true)) {
+                    options.onDebugEvent?.invoke("ai.hangup_scheduled", mapOf("outcome" to lastSavedOutcome.orEmpty()))
                     scheduleHangupAfterSpeech()
                 }
                 "Ending the call now. Do not speak further."
@@ -312,13 +350,23 @@ class GeminiLiveCallAgent(private val options: Options) {
     }
 
     private fun handleInterruption() {
+        cancelPendingHangup("caller_interrupted")
         synchronized(outBuffer) { outBuffer.reset() }
         playbackEndsAtMs = System.currentTimeMillis()
         options.sink.clearPlayback()
     }
 
+    private fun cancelPendingHangup(reason: String) {
+        if (isTerminalOutcome(lastSavedOutcome)) return
+        if (!hangupRequested.compareAndSet(true, false)) return
+        hangupTask?.cancel(false)
+        hangupTask = null
+        Log.i(TAG, "canceled pending hangup for ${options.callId} ($reason)")
+        options.onDebugEvent?.invoke("ai.hangup_canceled", mapOf("reason" to reason))
+    }
+
     private fun scheduleHangupAfterSpeech() {
-        val waitMs = (playbackEndsAtMs - System.currentTimeMillis()).coerceAtLeast(0L) + 850L
+        val waitMs = (playbackEndsAtMs - System.currentTimeMillis()).coerceAtLeast(0L) + HANGUP_TAIL_MS
         hangupTask = scheduler.schedule({
             if (!closed.get()) options.onHangupRequested()
         }, waitMs, TimeUnit.MILLISECONDS)
@@ -449,7 +497,51 @@ class GeminiLiveCallAgent(private val options: Options) {
         private const val TAG = "GeminiLiveCallAgent"
         private const val MAX_RECONNECT_ATTEMPTS = 3
         private const val SETUP_TIMEOUT_MS = 10_000L
+        private const val HANGUP_TAIL_MS = 2_200L
         private val RECONNECT_DELAYS_MS = longArrayOf(800L, 1_600L, 2_800L)
+
+        private val ASCII_END_PATTERNS = listOf(
+            Regex("""\b(good\s?bye|bye|tata|ta\s+ta|alvida|good\s+night|see\s+you|talk\s+(to\s+you\s+)?later|call\s+(me\s+)?later)\b"""),
+            Regex("""\b(hang\s?up|end\s+(the\s+)?call|cut\s+(the\s+)?call|disconnect(\s+the\s+call)?)\b"""),
+            Regex("""\b(nothing\s+else|that'?s\s+all|that\s+is\s+all|no\s+thanks?|no\s+thank\s+you|no\s+more)\b"""),
+            Regex("""\b(not\s+interested|don'?t\s+call|do\s+not\s+call|stop\s+calling|wrong\s+number)\b"""),
+            Regex("""\b(rakh\s?do|rakho|rakhta|rakhti|kaat\s?do|cut\s+kar|kuch\s+nahi|bas\s+itna|nahi\s+chahiye|baad\s+mein)\b"""),
+        )
+
+        private val INDIC_END_PHRASES = listOf(
+            "बाय", "टाटा", "अलविदा", "शुभ रात्रि",
+            "रख दो", "रखो", "रखता", "रखती", "फ़ोन रख", "फोन रख",
+            "काट दो", "बंद करो", "कुछ नहीं", "बस इतना", "नहीं चाहिए",
+            "गलत नंबर", "बाद में बात", "बाद में कॉल",
+        )
+
+        private fun isTerminalOutcome(lastOutcome: String?): Boolean {
+            val outcome = lastOutcome.orEmpty().lowercase()
+            return outcome.contains("do_not_call") ||
+                outcome.contains("dnc") ||
+                outcome.contains("opt_out") ||
+                outcome.contains("not_interested") ||
+                outcome.contains("declined") ||
+                outcome.contains("voicemail") ||
+                outcome.contains("wrong_number")
+        }
+
+        /**
+         * Allows AI-initiated `end_call` ONLY when the call hit a terminal outcome
+         * (voicemail, opt-out, declined, wrong number) OR the caller's latest utterance
+         * contains an explicit goodbye / nothing-else / hang-up / decline phrase.
+         * Ambiguous replies like "yes", "ja", "haan", "okay", or "theek hai" never hang up.
+         */
+        internal fun shouldAllowAiHangup(
+            lastCallerText: String,
+            lastOutcome: String?,
+        ): Boolean {
+            if (isTerminalOutcome(lastOutcome)) return true
+            val normalized = lastCallerText.trim().lowercase().replace(Regex("\\s+"), " ")
+            if (normalized.isEmpty()) return false
+            if (ASCII_END_PATTERNS.any { it.containsMatchIn(normalized) }) return true
+            return INDIC_END_PHRASES.any { normalized.contains(it) }
+        }
 
         internal fun shouldRetryDisconnect(code: Int?, errorMessage: String?): Boolean {
             if (code == 1000 || code == 1007 || code == 1008 || code == 400 || code == 401 || code == 403 || code == 404) {

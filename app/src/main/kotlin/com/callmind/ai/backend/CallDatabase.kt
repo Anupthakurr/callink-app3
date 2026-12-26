@@ -74,6 +74,7 @@ class CallDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
         )
         db.execSQL("CREATE INDEX idx_messages_taken ON messages (taken_at DESC)")
         createKnowledgeTable(db)
+        createSalesTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -84,6 +85,47 @@ class CallDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
         if (oldVersion < 3) {
             createKnowledgeTable(db)
         }
+        if (oldVersion < 4) {
+            createSalesTables(db)
+        }
+    }
+
+    private fun createSalesTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS sales_leads (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL DEFAULT '',
+                number TEXT NOT NULL,
+                match_key TEXT NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'pending',
+                call_id TEXT,
+                summary TEXT,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                position INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_sales_leads_pos ON sales_leads (position ASC, created_at ASC)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS sales_scheme_docs (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                mime_type TEXT,
+                ext TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                content TEXT NOT NULL,
+                char_count INTEGER NOT NULL,
+                token_count INTEGER NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL
+            )
+            """.trimIndent(),
+        )
     }
 
     private fun createKnowledgeTable(db: SQLiteDatabase) {
@@ -375,6 +417,149 @@ class CallDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
     fun deleteKnowledgeDoc(docId: String): Boolean =
         writableDatabase.delete("knowledge_docs", "id = ?", arrayOf(docId)) > 0
 
+    // ---- Sales Leads & Scheme Docs ----
+
+    @Synchronized
+    fun listSalesLeads(): List<com.callmind.ai.sales.SalesLead> {
+        readableDatabase.rawQuery(
+            "SELECT * FROM sales_leads ORDER BY position ASC, created_at ASC",
+            null,
+        ).use { c ->
+            val out = mutableListOf<com.callmind.ai.sales.SalesLead>()
+            while (c.moveToNext()) out += c.toSalesLead()
+            return out
+        }
+    }
+
+    @Synchronized
+    fun getSalesLead(leadId: String): com.callmind.ai.sales.SalesLead? {
+        readableDatabase.rawQuery("SELECT * FROM sales_leads WHERE id = ? LIMIT 1", arrayOf(leadId)).use { c ->
+            return if (c.moveToFirst()) c.toSalesLead() else null
+        }
+    }
+
+    @Synchronized
+    fun insertSalesLeads(leads: List<com.callmind.ai.sales.SalesLead>) {
+        if (leads.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (lead in leads) {
+                val values = ContentValues().apply {
+                    put("id", lead.id)
+                    put("name", lead.name)
+                    put("number", lead.number)
+                    put("match_key", lead.matchKey)
+                    put("note", lead.note)
+                    put("status", lead.status)
+                    put("call_id", lead.callId)
+                    put("summary", lead.summary)
+                    put("attempts", lead.attempts)
+                    put("position", lead.position)
+                    put("created_at", lead.createdAt)
+                    put("updated_at", lead.updatedAt)
+                }
+                db.insertWithOnConflict("sales_leads", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
+    fun updateSalesLead(
+        leadId: String,
+        status: String,
+        callId: String? = null,
+        summary: String? = null,
+        incrementAttempts: Boolean = false,
+    ) {
+        val cur = getSalesLead(leadId) ?: return
+        val values = ContentValues().apply {
+            put("status", status)
+            put("call_id", callId ?: cur.callId)
+            put("summary", summary ?: cur.summary)
+            put("attempts", if (incrementAttempts) cur.attempts + 1 else cur.attempts)
+            put("updated_at", Instant.now().toString())
+        }
+        writableDatabase.update("sales_leads", values, "id = ?", arrayOf(leadId))
+    }
+
+    @Synchronized
+    fun deleteSalesLead(leadId: String): Boolean =
+        writableDatabase.delete("sales_leads", "id = ?", arrayOf(leadId)) > 0
+
+    @Synchronized
+    fun clearSalesLeads() {
+        writableDatabase.delete("sales_leads", null, null)
+    }
+
+    @Synchronized
+    fun nextSalesLeadPosition(): Int {
+        readableDatabase.rawQuery("SELECT COALESCE(MAX(position), -1) + 1 FROM sales_leads", null).use { c ->
+            return if (c.moveToFirst()) c.getInt(0) else 0
+        }
+    }
+
+    @Synchronized
+    fun upsertSalesSchemeDoc(doc: KnowledgeDoc) {
+        val values = ContentValues().apply {
+            put("id", doc.id)
+            put("name", doc.name)
+            put("mime_type", doc.mimeType)
+            put("ext", doc.ext)
+            put("size_bytes", doc.sizeBytes)
+            put("content", doc.content)
+            put("char_count", doc.charCount)
+            put("token_count", doc.tokenCount)
+            put("enabled", if (doc.enabled) 1 else 0)
+            put("created_at", doc.createdAt)
+        }
+        writableDatabase.insertWithOnConflict("sales_scheme_docs", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    @Synchronized
+    fun listSalesSchemeDocs(includeContent: Boolean = false): List<KnowledgeDoc> {
+        val cols = if (includeContent) {
+            "id, name, mime_type, ext, size_bytes, content, char_count, token_count, enabled, created_at"
+        } else {
+            "id, name, mime_type, ext, size_bytes, '' AS content, char_count, token_count, enabled, created_at"
+        }
+        readableDatabase.rawQuery(
+            "SELECT $cols FROM sales_scheme_docs ORDER BY created_at DESC",
+            null,
+        ).use { c ->
+            val out = mutableListOf<KnowledgeDoc>()
+            while (c.moveToNext()) out += c.toKnowledgeDoc()
+            return out
+        }
+    }
+
+    @Synchronized
+    fun deleteSalesSchemeDoc(docId: String): Boolean =
+        writableDatabase.delete("sales_scheme_docs", "id = ?", arrayOf(docId)) > 0
+
+    @Synchronized
+    fun clearSalesSchemeDocs() {
+        writableDatabase.delete("sales_scheme_docs", null, null)
+    }
+
+    private fun Cursor.toSalesLead(): com.callmind.ai.sales.SalesLead = com.callmind.ai.sales.SalesLead(
+        id = getString(getColumnIndexOrThrow("id")),
+        name = getStringOrNull("name").orEmpty(),
+        number = getString(getColumnIndexOrThrow("number")),
+        matchKey = getString(getColumnIndexOrThrow("match_key")),
+        note = getStringOrNull("note").orEmpty(),
+        status = getString(getColumnIndexOrThrow("status")),
+        callId = getStringOrNull("call_id"),
+        summary = getStringOrNull("summary"),
+        attempts = getLongOrDefault("attempts").toInt(),
+        position = getLongOrDefault("position").toInt(),
+        createdAt = getString(getColumnIndexOrThrow("created_at")),
+        updatedAt = getString(getColumnIndexOrThrow("updated_at")),
+    )
+
     private fun Cursor.toKnowledgeDoc(): KnowledgeDoc = KnowledgeDoc(
         id = getString(getColumnIndexOrThrow("id")),
         name = getString(getColumnIndexOrThrow("name")),
@@ -430,6 +615,6 @@ class CallDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 
 
     private companion object {
         const val DB_NAME = "callmind.db"
-        const val DB_VERSION = 3
+        const val DB_VERSION = 4
     }
 }

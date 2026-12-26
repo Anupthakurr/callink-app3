@@ -178,7 +178,10 @@ object GeminiLiveProtocol {
         list.put(
             JSONObject()
                 .put("name", "end_call")
-                .put("description", "Hang up after you have finished saying goodbye.")
+                .put(
+                    "description",
+                    "Hang up ONLY after the other person explicitly says goodbye, says nothing else, asks to hang up, declines/opts out, or it is voicemail/carrier recording. Never treat 'yes', 'yeah', 'ja', 'haan', 'okay', or wanting to keep chatting as permission to hang up.",
+                )
                 .put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())),
         )
         return list

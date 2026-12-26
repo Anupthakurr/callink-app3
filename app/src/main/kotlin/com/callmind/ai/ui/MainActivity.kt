@@ -24,6 +24,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -35,6 +36,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridLayout
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -91,7 +93,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         }
     }
 
-    private enum class Tab { CALL, STUDIO, HISTORY, SETTINGS }
+    private enum class Tab { CALL, SALES, STUDIO, HISTORY, SETTINGS }
     private enum class HistoryFilter { ALL, AI, MESSAGES, RECORDINGS }
 
     private var currentTab = Tab.CALL
@@ -120,25 +122,31 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private lateinit var mainScroll: View
     private lateinit var navDock: View
     private lateinit var tabCall: View
+    private lateinit var tabSales: View
     private lateinit var tabStudio: View
     private lateinit var tabHistory: View
     private lateinit var tabSettings: View
     private lateinit var navCall: View
+    private lateinit var navSales: View
     private lateinit var navStudio: View
     private lateinit var navHistory: View
     private lateinit var navSettings: View
     private lateinit var navCallIndicator: View
+    private lateinit var navSalesIndicator: View
     private lateinit var navStudioIndicator: View
     private lateinit var navHistoryIndicator: View
     private lateinit var navSettingsIndicator: View
     private lateinit var navCallIcon: ImageView
+    private lateinit var navSalesIcon: ImageView
     private lateinit var navStudioIcon: ImageView
     private lateinit var navHistoryIcon: ImageView
     private lateinit var navSettingsIcon: ImageView
     private lateinit var navCallLabel: TextView
+    private lateinit var navSalesLabel: TextView
     private lateinit var navStudioLabel: TextView
     private lateinit var navHistoryLabel: TextView
     private lateinit var navSettingsLabel: TextView
+    private lateinit var salesController: SalesTabController
 
     // Voice Studio
     private lateinit var studioStatusDot: View
@@ -220,6 +228,8 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private lateinit var historyContainer: LinearLayout
 
     private lateinit var geminiKeyInput: EditText
+    private lateinit var geminiKeyToggle: ImageButton
+    private var apiKeyVisible = false
     private lateinit var geminiModelInput: EditText
     private lateinit var modelPresetRow: LinearLayout
     private lateinit var voicePresetRow: LinearLayout
@@ -262,7 +272,8 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     }
 
     override fun attachBaseContext(newBase: android.content.Context) {
-        super.attachBaseContext(ThemeHelper.wrapContext(newBase))
+        super.attachBaseContext(newBase)
+        ThemeHelper.applyActivityOverride(this, newBase)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -271,8 +282,10 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        ThemeHelper.applySaved(this)
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            window.setWindowAnimations(0)
+        }
         val integrity = AppSecurity.check(this)
         if (!BuildConfig.DEBUG && integrity.tampered) {
             AlertDialog.Builder(this, R.style.Cm_Dialog)
@@ -284,7 +297,9 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             return
         }
         CallMindBackend.initialize(this)
-        LocalBackendService.start(this)
+        if (savedInstanceState == null) {
+            LocalBackendService.start(this)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(false)
         }
@@ -328,6 +343,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         super.onResume()
         CallMindBackend.addListener(this)
         CallRegistry.addListener(this)
+        salesController.onStart()
         renderHeader()
         renderSetup()
         renderAutoAnswerSummary()
@@ -361,6 +377,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         CallAudioPlayer.stop()
         CallMindBackend.removeListener(this)
         CallRegistry.removeListener(this)
+        salesController.onStop()
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifiCallback) }
         wifiDialog?.dismiss()
         super.onPause()
@@ -424,29 +441,45 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         }
 
         tabCall = findViewById(R.id.tabCall)
+        tabSales = findViewById(R.id.tabSales)
         tabStudio = findViewById(R.id.tabStudio)
         tabHistory = findViewById(R.id.tabHistory)
         tabSettings = findViewById(R.id.tabSettings)
         navCall = findViewById(R.id.navCall)
+        navSales = findViewById(R.id.navSales)
         navStudio = findViewById(R.id.navStudio)
         navHistory = findViewById(R.id.navHistory)
         navSettings = findViewById(R.id.navSettings)
         navCallIndicator = findViewById(R.id.navCallIndicator)
+        navSalesIndicator = findViewById(R.id.navSalesIndicator)
         navStudioIndicator = findViewById(R.id.navStudioIndicator)
         navHistoryIndicator = findViewById(R.id.navHistoryIndicator)
         navSettingsIndicator = findViewById(R.id.navSettingsIndicator)
         navCallIcon = findViewById(R.id.navCallIcon)
+        navSalesIcon = findViewById(R.id.navSalesIcon)
         navStudioIcon = findViewById(R.id.navStudioIcon)
         navHistoryIcon = findViewById(R.id.navHistoryIcon)
         navSettingsIcon = findViewById(R.id.navSettingsIcon)
         navCallLabel = findViewById(R.id.navCallLabel)
+        navSalesLabel = findViewById(R.id.navSalesLabel)
         navStudioLabel = findViewById(R.id.navStudioLabel)
         navHistoryLabel = findViewById(R.id.navHistoryLabel)
         navSettingsLabel = findViewById(R.id.navSettingsLabel)
         navCall.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(Tab.CALL) }
+        navSales.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(Tab.SALES) }
         navStudio.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(Tab.STUDIO) }
         navHistory.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(Tab.HISTORY) }
         navSettings.setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); selectTab(Tab.SETTINGS) }
+
+        salesController = SalesTabController(
+            activity = this,
+            root = tabSales,
+            io = ioExecutor,
+            onRequestCallPhone = {
+                requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), REQ_CALL_PHONE)
+            },
+            onRequestOpenConfig = { selectTab(Tab.SETTINGS) },
+        ).also { it.bind() }
 
         bindStudioViews()
 
@@ -564,6 +597,26 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
 
         // Settings
         geminiKeyInput = findViewById(R.id.geminiKeyInput)
+        geminiKeyToggle = findViewById(R.id.geminiKeyToggle)
+        geminiKeyToggle.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            apiKeyVisible = !apiKeyVisible
+            val selStart = geminiKeyInput.selectionStart.coerceAtLeast(0)
+            val selEnd = geminiKeyInput.selectionEnd.coerceAtLeast(0)
+            val tf = geminiKeyInput.typeface
+            geminiKeyInput.inputType = if (apiKeyVisible) {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            } else {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            geminiKeyInput.typeface = tf
+            geminiKeyInput.setSelection(
+                selStart.coerceAtMost(geminiKeyInput.text.length),
+                selEnd.coerceAtMost(geminiKeyInput.text.length),
+            )
+            geminiKeyToggle.setImageResource(if (apiKeyVisible) R.drawable.ic_eye_off else R.drawable.ic_eye)
+            geminiKeyToggle.contentDescription = if (apiKeyVisible) "Hide API key" else "Show API key"
+        }
         geminiModelInput = findViewById(R.id.geminiModelInput)
         modelPresetRow = findViewById(R.id.modelPresetRow)
         voicePresetRow = findViewById(R.id.voicePresetRow)
@@ -794,11 +847,13 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         currentTab = tab
         val activeView = when (tab) {
             Tab.CALL -> tabCall
+            Tab.SALES -> tabSales
             Tab.STUDIO -> tabStudio
             Tab.HISTORY -> tabHistory
             Tab.SETTINGS -> tabSettings
         }
         tabCall.visibility = if (tab == Tab.CALL) View.VISIBLE else View.GONE
+        tabSales.visibility = if (tab == Tab.SALES) View.VISIBLE else View.GONE
         tabStudio.visibility = if (tab == Tab.STUDIO) View.VISIBLE else View.GONE
         tabHistory.visibility = if (tab == Tab.HISTORY) View.VISIBLE else View.GONE
         tabSettings.visibility = if (tab == Tab.SETTINGS) View.VISIBLE else View.GONE
@@ -809,16 +864,20 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         }
 
         navCallIndicator.setBackgroundResource(if (tab == Tab.CALL) R.drawable.bg_nav_indicator else 0)
+        navSalesIndicator.setBackgroundResource(if (tab == Tab.SALES) R.drawable.bg_nav_indicator else 0)
         navStudioIndicator.setBackgroundResource(if (tab == Tab.STUDIO) R.drawable.bg_nav_indicator else 0)
         navHistoryIndicator.setBackgroundResource(if (tab == Tab.HISTORY) R.drawable.bg_nav_indicator else 0)
         navSettingsIndicator.setBackgroundResource(if (tab == Tab.SETTINGS) R.drawable.bg_nav_indicator else 0)
 
         val callTint = ColorStateList.valueOf(getColor(if (tab == Tab.CALL) R.color.nav_active_text else R.color.muted))
+        val salesTint = ColorStateList.valueOf(getColor(if (tab == Tab.SALES) R.color.nav_active_text else R.color.muted))
         val studioTint = ColorStateList.valueOf(getColor(if (tab == Tab.STUDIO) R.color.nav_active_text else R.color.muted))
         val histTint = ColorStateList.valueOf(getColor(if (tab == Tab.HISTORY) R.color.nav_active_text else R.color.muted))
         val setTint = ColorStateList.valueOf(getColor(if (tab == Tab.SETTINGS) R.color.nav_active_text else R.color.muted))
         navCallIcon.imageTintList = callTint
         navCallLabel.setTextColor(callTint)
+        navSalesIcon.imageTintList = salesTint
+        navSalesLabel.setTextColor(salesTint)
         navStudioIcon.imageTintList = studioTint
         navStudioLabel.setTextColor(studioTint)
         navHistoryIcon.imageTintList = histTint
@@ -827,6 +886,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         navSettingsLabel.setTextColor(setTint)
 
         if (tab == Tab.CALL) renderHomeRecentCalls()
+        if (tab == Tab.SALES) salesController.refresh()
         if (tab == Tab.STUDIO) renderStudio()
         if (tab != Tab.STUDIO) stopStudioOrbPulse()
         if (tab == Tab.HISTORY) renderHistory()
@@ -1357,8 +1417,8 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
 
     private fun chooseAppearance(mode: String, view: View) {
         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        ThemeHelper.setMode(this, mode)
-        renderAppearancePicker()
+        val recreated = ThemeHelper.setMode(this, mode)
+        if (!recreated) renderAppearancePicker()
     }
 
     private fun renderAppearancePicker() {
@@ -1543,8 +1603,8 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             .setMessage(number)
             .setView(box)
             .setPositiveButton("Start AI call") { _, _ ->
-                val goal = input.text.toString().trim().takeIf { it.isNotEmpty() }
-                if (goal != null) callGoalInput.setText(goal)
+                val goal = input.text.toString().trim()
+                callGoalInput.setText(goal)
                 numberInput.setText(number)
                 requestOrPlaceCall(number, useAi = true)
             }
@@ -2318,6 +2378,8 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         if (resultCode != RESULT_OK || data == null) return
         when (requestCode) {
             REQ_PICK_KNOWLEDGE_DOC -> data.data?.let(::handlePickedKnowledgeUri)
+            SalesTabController.REQ_PICK_SCHEME_DOC, SalesTabController.REQ_PICK_LEADS_FILE ->
+                salesController.handleActivityResult(requestCode, data)
             REQ_PICK_CONTACT -> {
                 val number = data.getStringExtra(ContactsActivity.EXTRA_NUMBER).orEmpty()
                 val name = data.getStringExtra(ContactsActivity.EXTRA_NAME).orEmpty()

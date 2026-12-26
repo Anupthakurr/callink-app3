@@ -24,6 +24,6 @@
     <dimen name="icon_md">20dp</dimen>
     <dimen name="icon_lg">24dp</dimen>
     <dimen name="nav_bar_height">68dp</dimen>
-    <dimen name="nav_indicator_w">56dp</dimen>
+    <dimen name="nav_indicator_w">48dp</dimen>
     <dimen name="nav_indicator_h">32dp</dimen>
 </resources>
