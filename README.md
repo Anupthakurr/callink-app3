@@ -247,7 +247,7 @@ sequenceDiagram
     Backend->>Gemini: Connect WSS with grounded KB and language prompt
     Backend->>Shell: Start stream via 127.0.0.1:47821 with token
     Shell->>Backend: open_media_channel via MediaPipeProvider (Binder socketpair FD)
-    Note over Backend,Shell: Zero TCP/IP packets; falls back to WS 127.0.0.1:47822 only if unavailable
+    Note over Backend,Shell: Zero TCP/IP packets - falls back to WS 127.0.0.1:47822 only if unavailable
     Gemini-->>Backend: setupComplete
     loop Every 20 ms - 16 kHz mono s16le PCM
         Caller->>Shell: Voice captured from VOICE_DOWNLINK
