@@ -8,7 +8,7 @@
 
 GoCall.AI turns an Android phone's SIM card into an autonomous AI calling assistant—placing goal-driven outbound calls, answering incoming calls with AI, handling dual-SIM selection, transcribing conversations live, and saving structured messages, recordings, and grounded business knowledge directly to on-device SQLite. No external server, no open HTTP ports, no PC, no tunnel, and no root required.
 
-> **Verified on real hardware:** End-to-end tested on a **Redmi Note 12 5G (`22111317I`, Android 14 / dual Jio SIMs)** — embedded backend, shell-UID call audio (`uid=2000`), Dual-SIM dialing, and live Gemini Live calling confirmed working.
+> **Verified on real hardware:** End-to-end tested on a **Redmi Note 12 5G (`22111317I`, Android 14 / dual Jio SIMs)** and an **iQOO Z7 5G (`I2223`, Android 15 / Funtouch OS 15)** — embedded backend, shell-UID call audio (`uid=2000`) over Binder socketpair FD, Dual-SIM dialing, and live multi-turn Gemini Live calling confirmed working.
 
 ---
 
@@ -109,7 +109,9 @@ flowchart TB
             DB[("SQLite callmind.db v4 - Calls, Events, Transcripts, Docs, Leads")]
             KB["KnowledgeExtractor - PDF, DOCX, TXT, MD, CSV, JSON in RAM"]
             REC["CallRecorder - Two-Way 16 kHz Mono WAV Mixer"]
-            WS["EmbeddedHttpServer - Loopback Only 127.0.0.1:47822"]
+            PIPE["MediaPipeProvider - Binder Socketpair FD"]
+            FRAMING["LocalMediaChannel - Binary Frame Codec"]
+            WS["EmbeddedHttpServer - Loopback WS Fallback 127.0.0.1:47822"]
             STORE["SettingsStore and KeystoreCrypto - AES-256-GCM"]
             SEC["AppSecurity - Integrity, Cert Pin, Anti-Debug and Hook Check"]
         end
@@ -170,7 +172,8 @@ flowchart TB
     PROMPT --> GEMINI
     GEMINI <-->|"WSS TLS"| CLOUD
     GEMINI --> RESAMP
-    RESAMP -->|"20 ms PCM frames"| WS
+    RESAMP -->|"20 ms PCM frames"| FRAMING
+    RESAMP -->|"Fallback"| WS
     RESAMP --> REC
     REC --> DB
     MIC <-->|"No-SIM Voice Studio"| GEMINI
@@ -183,7 +186,10 @@ flowchart TB
     SMAIN --> SRUN
     SMAIN --> ENGINE
     HAL <-->|"VOICE_DOWNLINK and TYPE_TELEPHONY"| ENGINE
-    ENGINE <-->|"Token auth PCM WS - 127.0.0.1:47822"| WS
+    ENGINE <-->|"open_media_channel (Binder FD)"| PIPE
+    PIPE <-->|"Full-duplex socketpair"| FRAMING
+    FRAMING <-->|"20 ms PCM frames"| ORCH
+    ENGINE -.->|"WS fallback 127.0.0.1:47822"| WS
     WS --> REC
     WS --> GEMINI
 
@@ -200,7 +206,7 @@ flowchart TB
     class SIM,TELECOM,ADBD,HAL netNode
     class MAIN,SALESTAB,CONTACTS,INCALL,DETAIL,NOTIF,ACTION,SPLASH uiNode
     class INCALLSVC,REG,CMD,HIDDEN tctrlNode
-    class ORCH,SALES,DB,KB,REC,WS backendNode
+    class ORCH,SALES,DB,KB,REC,PIPE,FRAMING,WS backendNode
     class STORE,SEC secNode
     class PROMPT,GEMINI,RESAMP,MIC agentNode
     class PAIR,LAUNCH,SCLIENT,BRIDGE bootNode
@@ -240,14 +246,15 @@ sequenceDiagram
     Telecom-->>InCall: state AUDIO_PROCESSING - handset stays silent
     Backend->>Gemini: Connect WSS with grounded KB and language prompt
     Backend->>Shell: Start stream via 127.0.0.1:47821 with token
-    Shell->>Backend: Attach PCM WebSocket 127.0.0.1:47822
+    Shell->>Backend: open_media_channel via MediaPipeProvider (Binder socketpair FD)
+    Note over Backend,Shell: Zero TCP/IP packets; falls back to WS 127.0.0.1:47822 only if unavailable
     Gemini-->>Backend: setupComplete
     loop Every 20 ms - 16 kHz mono s16le PCM
         Caller->>Shell: Voice captured from VOICE_DOWNLINK
-        Shell->>Backend: Forward 640-byte PCM frame
+        Shell->>Backend: Forward 640-byte PCM frame (binder_fd)
         Backend->>Gemini: Stream caller audio and record WAV
         Gemini-->>Backend: AI speech 24 kHz PCM
-        Backend->>Shell: Resampled 16 kHz PCM and record WAV
+        Backend->>Shell: Resampled 16 kHz PCM (binder_fd) and record WAV
         Shell->>Caller: Inject speech into TYPE_TELEPHONY
     end
     Note over Backend,Gemini: Caller interrupts - flush playback queue immediately
@@ -259,8 +266,8 @@ sequenceDiagram
 
 ### How Call Audio Routing Works
 - When a call runs in **AI mode**, `CallMindInCallService` places the call into Android's background audio processing state (`enterBackgroundAudioProcessing()`) so the handset speaker and mic stay silent.
-- A detached shell-UID worker process (`callmind_shell`, launched on-device via Wireless debugging with `nohup setsid` and tracked safely via `pidof` — no PC or root needed) captures `VOICE_DOWNLINK` (caller audio) and injects AI speech into `AudioDeviceInfo.TYPE_TELEPHONY` (call uplink) as 16 kHz mono 16-bit PCM frames over the authenticated loopback WebSocket (`127.0.0.1:47822`).
-- Local ADB discovery uses `connectTls()` with a direct `NsdManager` TLS fallback (`_adb-tls-connect._tcp`) so it works reliably across Android 14+ OEM builds.
+- A detached shell-UID worker process (`callmind_shell`, launched on-device via Wireless debugging with `nohup setsid` and tracked safely via `pidof` — no PC or root needed) captures `VOICE_DOWNLINK` (caller audio) and injects AI speech into `AudioDeviceInfo.TYPE_TELEPHONY` (call uplink) as 16 kHz mono 16-bit PCM frames over a **Binder-delivered Unix socketpair FD** (`MediaPipeProvider` + `LocalMediaChannel`), falling back to loopback WebSocket (`127.0.0.1:47822`) only if the pipe is unavailable.
+- Local ADB discovery uses `connectTls()` with a direct `NsdManager` TLS fallback (`_adb-tls-connect._tcp`) and disconnects temporary ADB sockets before/after launch so stale TLS connections never stall `adbd` on Android 15 OEM builds.
 - For **manual calls**, background audio processing is skipped so the phone works as a normal dialer.
 
 ### How GoCall.AI Handles Android Call-Audio Restrictions (and Why It Uses Wireless Debugging)
@@ -279,13 +286,14 @@ Instead of asking users to **root the phone**, **unlock the bootloader**, **keep
 - **Optional auto-resume:** Granting `WRITE_SECURE_SETTINGS` once via ADB lets GoCall.AI turn Wireless debugging back on automatically after reboot on supported devices.
 
 #### 3. Step-by-Step How It Works Under the Hood
-1. **Bootstrap (`ShellLauncher.kt`):** After pairing, GoCall.AI connects to its own `adbd` over `127.0.0.1`, cleans up any stale `callmind_shell` process safely via `pidof` (avoiding `pkill -f` self-kill issues on Android 14), and launches `ShellServerMain` via `app_process` + `nohup setsid` running under **`uid=2000` (`shell`)**. Startup diagnostics go to `/data/local/tmp/callmind_shell.log`.
-2. **Authenticated Control Channel (`127.0.0.1:47821`):** `ShellServerMain` binds strictly to loopback (`SO_REUSEADDR`) and accepts newline-delimited JSON commands (`ping`, `start`, `stop`, `exit`) protected by a random per-install token.
+1. **Bootstrap (`ShellLauncher.kt` / `CallAudioBridge.kt`):** After pairing, GoCall.AI clears any stale ADB socket, connects to its own `adbd` over `127.0.0.1`, cleans up any stale `callmind_shell` process safely via `pidof` (avoiding `pkill -f` self-kill issues on Android 14+), and launches `ShellServerMain` via `app_process` + `nohup setsid` running under **`uid=2000` (`shell`)**. `grantSelfPermissions()` runs best-effort *after* `callmind_shell` is live so a slow OEM `pm grant` never delays startup, and `CallAudioBridge` splits lifecycle (`callaudio-lifecycle`) from call commands (`callaudio-cmd`) with a direct `isRunning()` fast path. Audio engine logs (transport choice, errors, and live `captureLoop` peak amplitudes) go directly to `/data/local/tmp/callmind_shell.log`.
+2. **Authenticated Control Channel (`127.0.0.1:47821`):** `ShellServerMain` binds strictly to loopback (`SO_REUSEADDR`, `tcpNoDelay = true`) and accepts newline-delimited JSON commands (`ping`, `start`, `stop`, `exit`) protected by a random per-install token. `ShellClient` exposes explicit error diagnostics (`lastError`) and retries `start` once with a `10s` read timeout.
 3. **Silent Call Audio Bridge (`CallAudioEngine.kt`):** When an AI call becomes active, `CallMindInCallService` calls `enterBackgroundAudioProcessing()` so the handset speaker/mic stay quiet, and tells `callmind_shell` to open:
    - `AudioRecord` on **`VOICE_DOWNLINK`** (`16 kHz` mono PCM) to read the remote caller's voice.
    - `AudioTrack` routed to **`AudioDeviceInfo.TYPE_TELEPHONY`** to inject the AI's voice directly into the call uplink.
-4. **Loopback Media Stream (`ws://127.0.0.1:47822/v1/device-media`):** `CallAudioEngine` exchanges `20 ms` PCM frames (`640` bytes each) with `CallMindBackend` over a token-authenticated loopback WebSocket. `CallMindBackend` streams them directly to Gemini Live (`WSS`).
-5. **Security & Isolation:** Both internal ports (`47821` and `47822`) listen **only on `127.0.0.1`** and reject requests without the generated internal token. Regular **manual calls** never enter background audio processing and never touch `callmind_shell`.
+4. **Binder Socketpair Media Pipe (`MediaPipeProvider.kt` + `LocalMediaChannel.kt`):** `callmind_shell` calls `open_media_channel` on `content://com.callmind.ai.mediapipe` via `IActivityManager.getContentProviderExternal()`. `MediaPipeProvider` creates a full-duplex kernel Unix socketpair (`ParcelFileDescriptor.createSocketPair()`) and hands one end to `callmind_shell` over Binder. Both sides exchange length-prefixed binary frames (`TYPE_CALLER_PCM = 1`, `TYPE_AGENT_PCM = 2`, `TYPE_CONTROL_JSON = 3`) with **zero TCP/IP packets** and **no `LocalSocket connect`**. A token-authenticated loopback WebSocket (`ws://127.0.0.1:47822/v1/device-media`, `tcpNoDelay = true`, clean close teardown) stays as fallback only.
+   - **Why not TCP loopback or abstract `LocalSocket`?** On **iQOO Z7 5G / Android 15 (Funtouch OS 15)**, `persist.sys.vivofirewall=1` severely throttled `127.0.0.1` packets from `uid=2000` to the app (`rto: 26 s`, `cwnd: 1`, >1 MB stuck in the send buffer, triggering Gemini `1008` inactivity closes even though `VOICE_DOWNLINK` captured loud speech at `maxAmp=20761`). Meanwhile, Android SELinux blocks `u:r:shell:s0` from calling `connect()` on an `u:r:untrusted_app:s0` abstract `LocalSocket` (`Permission denied`). Passing an already-connected socketpair FD over Binder avoids both completely.
+5. **Security & Isolation:** `MediaPipeProvider` is protected by `android.permission.DUMP` (signature|privileged, held by `shell`), enforces `Binder.getCallingUid() == Process.SHELL_UID`, verifies the `callId` is an active AI call, and performs a constant-time `MessageDigest.isEqual` check against the app's random `internalToken`. Both internal ports (`47821` and fallback `47822`) listen **only on `127.0.0.1`**. Regular **manual calls** never enter background audio processing and never touch `callmind_shell`.
 
 #### 4. How GoCall.AI Uses `AndroidHiddenApiBypass`
 Starting in **Android 9 (API 28)**, Android's runtime (ART) blocks normal Java reflection on internal, non-SDK ("hidden") framework methods and fields. GoCall.AI includes the open-source **`org.lsposed.hiddenapibypass:hiddenapibypass:6.1`** library (Apache 2.0, published by the LSPosed team — first released April 2021; `6.1` released February 2025).
@@ -310,7 +318,7 @@ When Google tightens ART itself (rather than removing the target method or `shel
 3. **Inspecting OEM firmware when needed:** For vendor-specific behavior (e.g., Xiaomi/Samsung changes outside AOSP), developers examine device system framework JARs directly.
 4. **Shipping a new library version:** Updates are published incrementally (e.g., `1.0` → `6.1` across Android 9–15+); GoCall.AI then bumps the dependency and releases an updated APK.
 
-> **Compatibility note:** Because this relies on standard Android `shell` privileges plus OEM audio HAL support for `VOICE_DOWNLINK` / `TYPE_TELEPHONY`, behavior can vary by manufacturer and Android version. End-to-end two-way AI call audio is verified on **Redmi Note 12 5G (`22111317I`, Android 14)**.
+> **Compatibility note:** Because this relies on standard Android `shell` privileges plus OEM audio HAL support for `VOICE_DOWNLINK` / `TYPE_TELEPHONY`, behavior can vary by manufacturer and Android version. End-to-end two-way AI call audio is verified on **Redmi Note 12 5G (`22111317I`, Android 14)** and **iQOO Z7 5G (`I2223`, Android 15 / Funtouch OS 15)**.
 
 ### Call Latency & Real-Time Pipeline
 
@@ -318,7 +326,7 @@ GoCall.AI is architected to eliminate extra server hops and lookup stalls on eve
 
 | Stage | Behavior / Value | Source |
 |---|---|---|
-| **Loopback call-audio framing** | `20 ms` frames (`16 kHz` mono s16le PCM, `320` samples / `640` bytes) over `ws://127.0.0.1:47822` | `MediaStream.kt` |
+| **Call-audio framing & IPC** | `20 ms` frames (`16 kHz` mono s16le PCM, `320` samples / `640` bytes) over Binder Unix socketpair FD (`binder_fd`, primary) or `ws://127.0.0.1:47822` (fallback) | `LocalMediaChannel.kt`, `MediaPipeProvider.kt`, `MediaStream.kt` |
 | **Knowledge base grounding** | **`0 ms` per-turn lookup** — documents are pre-extracted, tokenized, kept in memory, and injected once into `setup.systemInstruction` (no vector DB or RAG query during calls) | `CallMindBackend.kt`, `KnowledgeExtractor.kt` |
 | **AI transport** | Direct on-device WebSocket (`WSS`) to Gemini Live `BidiGenerateContent` with no intermediate cloud backend or tunnel | `GeminiLiveCallAgent.kt` |
 | **Audio resampling** | Streaming linear `24 kHz → 16 kHz` PCM resampler producing `20 ms` output frames continuously | `PcmResampler.kt` |
@@ -393,8 +401,11 @@ GoCall.AI is architected to eliminate extra server hops and lookup stalls on eve
   - Phones with two SIMs and no OS default calling SIM wait in `STATE_SELECT_PHONE_ACCOUNT`. Select **SIM 1** or **SIM 2** in the in-call picker (enable **Remember as default SIM**), or set **Calling SIM (Dual-SIM)** in **Config**.
 - **Call audio helper shows `Stopped` or fails to start:**
   - Tap **Start** to see the exact reason dialog. Ensure **Wireless debugging** is turned ON in Developer options and the phone is connected to Wi-Fi.
+  - On **iQOO / Vivo (Funtouch OS 15)**, tap the **Wireless debugging** *label text* (not only its toggle) to open the sub-screen containing **Pair device with pairing code**.
   - If you reinstalled the app cleanly or revoked debugging keys, tap **Re-pair** in the dialog and pair once again with a 6-digit code.
-  - Over USB/ADB, you can inspect startup diagnostics in `/data/local/tmp/callmind_shell.log` and `adb logcat -s ShellLauncher CallMindShell CallAudioBridge`.
+  - Over USB/ADB, inspect startup/transport/amplitude logs in `/data/local/tmp/callmind_shell.log` (look for `opened Binder socketpair pipe`, `transport=binder_fd`, and `captureLoop ... maxAmp=...`), `call_events` (`audio.pipe_attached`, `audio.rx_stats`, `audio.pipe_closed`), and `adb logcat -s ShellLauncher CallMindShell CallAudioBridge`.
+- **AI greets once and never replies to the caller:**
+  - Check `/data/local/tmp/callmind_shell.log` and `call_events`: confirm `transport=binder_fd` (not `transport=ws`, which OEM firewalls like Vivo `vivofirewall` can throttle on loopback) and confirm non-zero `maxAmp` values on both `captureLoop` and `audio.rx_stats`.
 - **`INSTALL_FAILED_USER_RESTRICTED` on Xiaomi / MIUI / HyperOS:**
   - Turn on **Developer options → Install via USB** and keep the phone unlocked to tap **Install** when prompted (or install the APK manually from File Manager).
 - **Audio plays on the handset instead of silently through AI:**
@@ -413,9 +424,11 @@ app/src/main/kotlin/com/callmind/ai/
 │   ├── LocalMicAudioIo.kt           # Mic/speaker audio loop for No-SIM Test AI mode
 │   └── PcmResampler.kt              # Streaming linear 24 kHz <-> 16 kHz mono PCM resampler
 ├── audio/
-│   ├── CallAudioBridge.kt           # App-to-shell audio lifecycle & status checks
-│   ├── CallAudioEngine.kt           # Shell-UID VOICE_DOWNLINK + TYPE_TELEPHONY audio loop
+│   ├── CallAudioBridge.kt           # App-to-shell audio lifecycle (split workers, fast-path ping & retry)
+│   ├── CallAudioEngine.kt           # Shell-UID VOICE_DOWNLINK + TYPE_TELEPHONY audio loop (binder_fd + WS fallback)
 │   ├── CallRecorder.kt              # Two-way 16 kHz mono WAV call recorder & mixer
+│   ├── LocalMediaChannel.kt         # Framed binary IPC codec for ParcelFileDescriptor socketpair / LocalSocket
+│   ├── MediaPipeProvider.kt         # DUMP-protected ContentProvider handing out socketpair FDs over Binder
 │   └── MediaStream.kt               # PCM frame constants & control messages
 ├── backend/
 │   ├── CallDatabase.kt              # Embedded SQLite v4 (calls, events, transcripts, messages, knowledge_docs, sales_leads, sales_scheme_docs)
@@ -518,5 +531,5 @@ gradle testDebugUnitTest assembleDebug
 
 ## Compatibility & Responsible Use
 
-- **Device audio caveat:** Capturing `VOICE_DOWNLINK` and injecting audio into `TYPE_TELEPHONY` depends on Android OEM audio HAL behavior and shell-UID `CAPTURE_AUDIO_OUTPUT` privileges; some manufacturers or OS builds may restrict call-audio injection. Tested end-to-end on Redmi Note 12 5G (Android 14). Use **Test AI on mic & speaker** first to verify Gemini Live connectivity, then test a call on your target device.
+- **Device audio caveat:** Capturing `VOICE_DOWNLINK` and injecting audio into `TYPE_TELEPHONY` depends on Android OEM audio HAL behavior and shell-UID `CAPTURE_AUDIO_OUTPUT` privileges; some manufacturers or OS builds may restrict call-audio injection. Tested end-to-end on **Redmi Note 12 5G (Android 14)** and **iQOO Z7 5G (Android 15 / Funtouch OS 15)** via the Binder socketpair pipe. Use **Test AI on mic & speaker** first to verify Gemini Live connectivity, then test a call on your target device.
 - **Responsible use:** Ensure you comply with local laws regarding automated phone calls, AI disclosure, DND/telemarketing consent rules (for the **Sales** queue, import only opted-in contacts you are permitted to call), and call recording/transcription consent.
