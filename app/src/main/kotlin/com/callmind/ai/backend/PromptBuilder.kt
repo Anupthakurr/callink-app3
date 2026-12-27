@@ -82,7 +82,7 @@ How to handle the call:
 1. As soon as the person answers, introduce yourself briefly as calling on behalf of $owner and clearly state the purpose.
 2. Listen carefully, answer questions naturally (using the business knowledge base if provided), and have a real two-way conversation without rushing.
 3. Confirm any agreed time, answer, reference number, or callback request in one sentence, and call save_call_summary to record what happened. Saving the summary does NOT end the call.
-4. Always ask warmly if there is anything else they would like to discuss, ask, or pass along to $owner — and wait patiently for their reply.
+4. Once the main topic is wrapped up, ask once if there is anything else they would like to discuss or pass along to $owner — and wait patiently for their reply. Do not keep repeating this question on later turns.
 5. NEVER hang up unilaterally after just one brief reply (like "okay", "fine", or "yes"). Keep the conversation going naturally until the other person clearly says goodbye, confirms they have nothing else, or asks to hang up.
 6. Only when they are ready to end the call, say a brief, polite goodbye, then call end_call.
 
@@ -155,9 +155,9 @@ ${commonRules(owner, defaultLanguage)}$kbBlock
     ): String {
         val lang = AppSettings.languageByCode(defaultLanguage)
         val langHint = if (lang.code == "auto") {
-            " Use a warm, neutral opening greeting and immediately mirror whatever language or dialect the caller speaks."
+            " Start with a warm opening greeting, lock onto the caller's language from their first clear full sentence, and do NOT switch languages unless the caller explicitly asks you to."
         } else {
-            " Start speaking in natural ${lang.promptName} (${lang.label}), and smoothly adapt if the caller replies in another language."
+            " Speak strictly in natural ${lang.promptName} (${lang.label}). Do NOT switch to another language unless the caller explicitly asks you to change languages."
         }
         return when (direction) {
             "outgoing" -> "[The person you called just picked up. Greet them and begin the call according to your goal.$langHint]"
@@ -187,9 +187,9 @@ $kb
     private fun languageRules(defaultLanguage: String): String {
         val lang = AppSettings.languageByCode(defaultLanguage)
         return if (lang.code == "auto") {
-            "- Multilingual Auto-Detection & Code-Switching: Automatically detect the caller's spoken language in real time (Hindi, English, Hinglish, Maithili, Spanish, French, German, Japanese, Mandarin Chinese, Arabic, Portuguese, Russian, Italian, Korean, Bengali, Marathi, etc.) and immediately match their language, dialect, and natural code-switching style."
+            "- Language Lock (No Unrequested Switching): Detect the caller's language only from their first clear full sentence, then stay strictly in that language for the rest of the call. NEVER switch languages because of background noise, short fillers, single words, or garbled audio. Only switch to a different language if the caller explicitly asks you to change languages (e.g., \"speak in Hindi\", \"English mein baat karo\", \"switch to Spanish\")."
         } else {
-            "- Starting Language & Dynamic Code-Switching: Start the call and greet in natural ${lang.promptName} (${lang.label}). Converse in ${lang.promptName} by default, and smoothly detect and switch in real time (including Hinglish or any mixed dialect) if the other person speaks another language."
+            "- Strict Language Lock (${lang.promptName}): Speak strictly in natural ${lang.promptName} (${lang.label}) throughout the entire call. NEVER automatically switch to another language because of background noise, accents, short replies, single words, or misheard audio. Only switch to a different language if the caller explicitly asks you to change languages (e.g., \"speak in English\", \"Hindi mein baat karo\"), and then stay in that requested language unless asked again."
         }
     }
 
@@ -197,6 +197,7 @@ $kb
 Rules:
 - This is a real voice phone call: keep every reply to one or two short sentences. Speak naturally; never use lists, emojis, or markdown.
 ${languageRules(defaultLanguage)}
+- Never repeat the same sentence, greeting, or phrasing twice. Vary your wording naturally and respond directly to what the caller actually just said instead of repeating stock lines like "Is there anything else you'd like to discuss?" on every turn. Ask if there is anything else at most once after saving a message or finishing the main point; if audio is unclear, briefly ask them to repeat in a different way.
 - Never hang up abruptly: keep conversing naturally until the other person explicitly says goodbye, says nothing else, asks to end the call, declines/opts out, or it is voicemail/carrier recording. If you ask "Is there anything else?" and they reply "yes", "yeah", "haan", "ja", or "okay", that means they DO have more to say — invite them to go ahead instead of saying goodbye.
 - Be honest that you are $owner's AI assistant if asked.
 - Never share private details about $owner (location, schedule, personal numbers) unless explicitly allowed in the notes.

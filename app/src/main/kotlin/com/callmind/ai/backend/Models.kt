@@ -157,7 +157,7 @@ data class AppSettings(
         val PRESET_VOICES = listOf("Kore", "Puck", "Charon", "Fenrir", "Aoede")
         val PRESET_MODELS = listOf("gemini-3.8-live", "gemini-live-1", "gemini-2.5-flash-native-audio-preview-09-2025")
         val PRESET_LANGUAGES = listOf(
-            LanguageOption("auto", "Auto-Detect (Dynamically Matches Caller's Language)", "Auto-Detect"),
+            LanguageOption("auto", "Auto-Detect (Locks After First Clear Sentence)", "Auto-Detect"),
             LanguageOption("hi", "Hindi (हिंदी)", "Hindi"),
             LanguageOption("en", "English (US / International)", "English"),
             LanguageOption("mai", "Maithili (मैथिली)", "Maithili"),

@@ -308,21 +308,25 @@ class CallMindCoreTest {
         assertEquals("Maithili", AppSettings.languageByCode("mai").promptName)
 
         val autoIn = PromptBuilder.incomingPrompt("Maya", "", defaultLanguage = "auto")
-        assertTrue(autoIn.contains("Multilingual Auto-Detection & Code-Switching"))
-        assertTrue(autoIn.contains("Hinglish"))
+        assertTrue(autoIn.contains("Language Lock (No Unrequested Switching)"))
+        assertTrue(autoIn.contains("explicitly asks you to change languages"))
+        assertTrue(autoIn.contains("Never repeat the same sentence"))
 
         val hindiIn = PromptBuilder.incomingPrompt("Maya", "", defaultLanguage = "hi")
-        assertTrue(hindiIn.contains("Starting Language & Dynamic Code-Switching"))
+        assertTrue(hindiIn.contains("Strict Language Lock (Hindi)"))
         assertTrue(hindiIn.contains("natural Hindi"))
-        assertTrue(hindiIn.contains("Hinglish"))
+        assertTrue(hindiIn.contains("NEVER automatically switch to another language"))
+        assertTrue(hindiIn.contains("Never repeat the same sentence"))
 
         val maithiliOut = PromptBuilder.outgoingPrompt("Maya", "Check order", defaultLanguage = "mai")
         assertTrue(maithiliOut.contains("natural Maithili"))
+        assertTrue(maithiliOut.contains("Do not keep repeating this question"))
 
         val greetHi = PromptBuilder.greetingTrigger("incoming", "hi")
         assertTrue(greetHi.contains("Hindi (हिंदी)"))
+        assertTrue(greetHi.contains("Do NOT switch to another language"))
         val greetAuto = PromptBuilder.greetingTrigger("outgoing", "auto")
-        assertTrue(greetAuto.contains("immediately mirror whatever language"))
+        assertTrue(greetAuto.contains("do NOT switch languages unless the caller explicitly asks"))
     }
 
     @Test
