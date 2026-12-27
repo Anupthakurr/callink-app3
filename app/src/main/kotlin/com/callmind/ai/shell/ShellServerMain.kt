@@ -39,7 +39,7 @@ object ShellServerMain {
                 logLine("shell context warning: ${it.message}")
             }
             .getOrNull()
-        val engine = CallAudioEngine(context)
+        val engine = CallAudioEngine(context, onLog = ::logLine)
         val server = try {
             ServerSocket().apply {
                 reuseAddress = true
@@ -85,6 +85,7 @@ object ShellServerMain {
                         callId = callId,
                         mediaUrl = request.getString("mediaUrl"),
                         token = request.getString("mediaToken"),
+                        mediaProviderAuthority = request.optString("mediaProvider").takeIf { it.isNotBlank() },
                     ),
                 )
             }

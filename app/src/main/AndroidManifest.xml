@@ -91,6 +91,12 @@
                 android:value="true" />
         </service>
 
+        <provider
+            android:name=".audio.MediaPipeProvider"
+            android:authorities="${applicationId}.mediapipe"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <service
             android:name=".shell.PairingService"
             android:exported="false"

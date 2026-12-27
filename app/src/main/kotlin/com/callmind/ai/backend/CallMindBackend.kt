@@ -13,6 +13,7 @@ import com.callmind.ai.agent.GeminiLiveCallAgent
 import com.callmind.ai.agent.LocalMicAudioIo
 import com.callmind.ai.audio.CallAudioBridge
 import com.callmind.ai.audio.CallRecorder
+import com.callmind.ai.audio.LocalMediaChannel
 import com.callmind.ai.audio.MediaStream
 import com.callmind.ai.telecom.CallCommandController
 import com.callmind.ai.telecom.CallNotificationManager
@@ -59,6 +60,7 @@ object CallMindBackend {
     private val activeAgents = ConcurrentHashMap<String, GeminiLiveCallAgent>()
     private val activeRecorders = ConcurrentHashMap<String, CallRecorder>()
     private val mediaSockets = ConcurrentHashMap<String, EmbeddedWebSocket>()
+    private val localMediaConns = ConcurrentHashMap<String, LocalMediaChannel.Connection>()
     private val aiRequested = ConcurrentHashMap.newKeySet<String>()
     private val aiPrompts = ConcurrentHashMap<String, String>()
     private val aiSystemPromptOverrides = ConcurrentHashMap<String, String>()
@@ -498,8 +500,10 @@ object CallMindBackend {
 
     fun stopAiTakeOver(callId: String) {
         aiRequested.remove(callId)
+        audioProcessingRequested.remove(callId)
         activeAgents.remove(callId)?.stop()
         CallAudioBridge.stopCallAudio(callId)
+        localMediaConns.remove(callId)?.close()
         mediaSockets.remove(callId)?.close()
         controller.exitAudioProcessing(callId)
         releaseCallLocks(callId)
@@ -873,12 +877,22 @@ object CallMindBackend {
         val sink = object : GeminiLiveCallAgent.AudioSink {
             override fun sendAudio(pcm16kFrame: ByteArray) {
                 recorder?.recordAgent(pcm16kFrame)
-                mediaSockets[callId]?.sendBinary(pcm16kFrame)
+                val uds = localMediaConns[callId]
+                if (uds != null) {
+                    uds.sendFrame(LocalMediaChannel.TYPE_AGENT_PCM, pcm16kFrame)
+                } else {
+                    mediaSockets[callId]?.sendBinary(pcm16kFrame)
+                }
             }
 
             override fun clearPlayback() {
                 recorder?.clearAgentQueue()
-                mediaSockets[callId]?.sendText(MediaStream.clearMessage())
+                val uds = localMediaConns[callId]
+                if (uds != null) {
+                    uds.sendControl(MediaStream.clearMessage())
+                } else {
+                    mediaSockets[callId]?.sendText(MediaStream.clearMessage())
+                }
             }
         }
 
@@ -932,15 +946,17 @@ object CallMindBackend {
         updateLiveState(AgentLiveState(callId = callId, status = "connecting", audioStatus = "starting", isTestCall = false))
         agent.start()
 
-        // Start shell-UID call audio capture/injection targeting our embedded loopback WS.
-        CallAudioBridge.startCallAudio(callId) { error ->
+        // Start shell-UID call audio capture/injection (prefers Binder socketpair FD via MediaPipeProvider,
+        // falls back to loopback WS).
+        val providerAuthority = appContext?.let { "${it.packageName}.mediapipe" }
+        CallAudioBridge.startCallAudio(callId, providerAuthority) { error ->
             db.addEvent(callId, "audio.error", mapOf("error" to error))
             updateLiveState(liveAgentState.copy(callId = callId, audioStatus = "error", error = error))
             notifyListeners()
         }
 
         // If shell audio socket already connected before agent started, mark live immediately.
-        if (mediaSockets.containsKey(callId)) {
+        if (localMediaConns.containsKey(callId) || mediaSockets.containsKey(callId)) {
             updateLiveState(liveAgentState.copy(audioStatus = "live"))
             agent.markAudioLive()
         }
@@ -959,6 +975,7 @@ object CallMindBackend {
         if (hadAudio) {
             CallAudioBridge.stopCallAudio(callId)
         }
+        localMediaConns.remove(callId)?.close()
         mediaSockets.remove(callId)?.close()
         activeAgents.remove(callId)?.stop()
         finishRecorderAsync(callId)
@@ -1046,6 +1063,68 @@ object CallMindBackend {
         notifyListeners()
     }
 
+    fun canAttachMedia(callId: String): Boolean =
+        activeAgents.containsKey(callId) || aiRequested.contains(callId)
+
+    /**
+     * Attaches the app-side end of a Binder-delivered `ParcelFileDescriptor.createSocketPair()`.
+     * Returns false if [callId] is no longer active (caller closes both FDs).
+     */
+    fun attachMediaPipe(callId: String, localPfd: android.os.ParcelFileDescriptor): Boolean {
+        if (!canAttachMedia(callId)) return false
+        val conn = LocalMediaChannel.fromParcelFileDescriptor(localPfd)
+        localMediaConns.put(callId, conn)?.close()
+        Log.i(TAG, "binder media pipe attached for $callId")
+        db.addEvent(callId, "audio.pipe_attached", mapOf("transport" to "binder_fd"))
+        updateLiveState(liveAgentState.copy(callId = callId, audioStatus = "live"))
+        activeAgents[callId]?.markAudioLive()
+
+        Thread({
+            var rxFrames = 0L
+            var rxNonZero = 0L
+            var rxMaxAmp = 0
+            try {
+                while (true) {
+                    val (type, bytes) = conn.readFrame() ?: break
+                    when (type) {
+                        LocalMediaChannel.TYPE_CALLER_PCM -> {
+                            rxFrames++
+                            var peak = 0
+                            var i = 0
+                            while (i + 1 < bytes.size) {
+                                val sample = (bytes[i].toInt() and 0xFF) or (bytes[i + 1].toInt() shl 8)
+                                val amp = kotlin.math.abs(sample.toShort().toInt())
+                                if (amp > peak) peak = amp
+                                i += 2
+                            }
+                            if (peak > 0) rxNonZero++
+                            if (peak > rxMaxAmp) rxMaxAmp = peak
+                            if (rxFrames == 1L || rxFrames == 50L || rxFrames == 100L || rxFrames == 250L || rxFrames % 500L == 0L) {
+                                Log.i(TAG, "pipe caller PCM $callId frame=$rxFrames nonZero=$rxNonZero maxAmp=$rxMaxAmp")
+                                if (rxFrames == 100L) {
+                                    db.addEvent(callId, "audio.rx_stats", mapOf("frames" to "$rxFrames", "nonZero" to "$rxNonZero", "maxAmp" to "$rxMaxAmp"))
+                                }
+                            }
+                            activeRecorders[callId]?.recordCaller(bytes)
+                            activeAgents[callId]?.onCallerAudio(bytes)
+                        }
+                        LocalMediaChannel.TYPE_CONTROL_JSON -> {
+                            handleMediaControlFrame(callId, bytes.toString(Charsets.UTF_8))
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.i(TAG, "binder media pipe ended for $callId: ${e.message}")
+            } finally {
+                Log.i(TAG, "binder media pipe closed for $callId (rxFrames=$rxFrames nonZero=$rxNonZero maxAmp=$rxMaxAmp)")
+                db.addEvent(callId, "audio.pipe_closed", mapOf("frames" to "$rxFrames", "nonZero" to "$rxNonZero", "maxAmp" to "$rxMaxAmp"))
+                localMediaConns.remove(callId, conn)
+                conn.close()
+            }
+        }, "cm-pipe-${callId.takeLast(6)}").apply { isDaemon = true; start() }
+        return true
+    }
+
     // ---- Internal loopback WebSocket server for CallAudioEngine ----
 
     private fun startInternalMediaServer() {
@@ -1073,12 +1152,34 @@ object CallMindBackend {
                     updateLiveState(liveAgentState.copy(callId = callId, audioStatus = "live"))
                     activeAgents[callId]?.markAudioLive()
 
+                    var rxFrames = 0L
+                    var rxNonZero = 0L
+                    var rxMaxAmp = 0
+                    var loggedFirstFrame = false
                     try {
                         while (true) {
                             when (val frame = ws.readFrame() ?: break) {
                                 is EmbeddedWebSocket.Frame.Binary -> {
-                                    activeRecorders[callId]?.recordCaller(frame.bytes)
-                                    activeAgents[callId]?.onCallerAudio(frame.bytes)
+                                    rxFrames++
+                                    val bytes = frame.bytes
+                                    var framePeak = 0
+                                    var i = 0
+                                    while (i + 1 < bytes.size) {
+                                        val sample = (bytes[i].toInt() and 0xFF) or (bytes[i + 1].toInt() shl 8)
+                                        val amp = kotlin.math.abs(sample.toShort().toInt())
+                                        if (amp > framePeak) framePeak = amp
+                                        i += 2
+                                    }
+                                    if (framePeak > 0) rxNonZero++
+                                    if (framePeak > rxMaxAmp) rxMaxAmp = framePeak
+                                    if (!loggedFirstFrame) {
+                                        loggedFirstFrame = true
+                                        Log.i(TAG, "first caller PCM frame for $callId (${bytes.size} bytes, peak=$framePeak)")
+                                    } else if (rxFrames == 100L) {
+                                        Log.i(TAG, "caller PCM stats for $callId @2s: frames=$rxFrames nonZero=$rxNonZero maxAmp=$rxMaxAmp")
+                                    }
+                                    activeRecorders[callId]?.recordCaller(bytes)
+                                    activeAgents[callId]?.onCallerAudio(bytes)
                                 }
                                 is EmbeddedWebSocket.Frame.Text -> {
                                     handleMediaControlFrame(callId, frame.text)
@@ -1086,7 +1187,10 @@ object CallMindBackend {
                                 EmbeddedWebSocket.Frame.Closed -> break
                             }
                         }
+                    } catch (e: Exception) {
+                        Log.i(TAG, "shell audio socket ended for $callId: ${e.message}")
                     } finally {
+                        Log.i(TAG, "shell audio socket closed for $callId (rxFrames=$rxFrames nonZero=$rxNonZero maxAmp=$rxMaxAmp)")
                         mediaSockets.remove(callId, ws)
                         ws.close()
                     }

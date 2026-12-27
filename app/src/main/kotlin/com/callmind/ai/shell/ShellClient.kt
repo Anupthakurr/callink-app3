@@ -19,35 +19,55 @@ class ShellClient(context: Context) {
             prefs.edit().putString(KEY_TOKEN, it).apply()
         }
 
-    fun ping(): JSONObject? = request(JSONObject().put("op", "ping"))
+    fun ping(): JSONObject? = request(JSONObject().put("op", "ping"), readTimeoutMs = 2_500)
         ?.takeIf { it.optBoolean("ok") && it.optLong("version") == version }
 
     fun isRunning(): Boolean = ping() != null
 
-    fun start(callId: String, mediaUrl: String, token: String): JSONObject? =
+    @Volatile
+    var lastError: String? = null
+        private set
+
+    fun start(callId: String, mediaUrl: String, token: String, mediaProviderAuthority: String? = null): JSONObject? =
         request(
             JSONObject()
                 .put("op", "start")
                 .put("callId", callId)
                 .put("mediaUrl", mediaUrl)
-                .put("mediaToken", token),
+                .put("mediaToken", token)
+                .apply {
+                    if (!mediaProviderAuthority.isNullOrBlank()) put("mediaProvider", mediaProviderAuthority)
+                },
+            readTimeoutMs = 10_000,
         )
 
     fun stop(callId: String): JSONObject? = request(JSONObject().put("op", "stop").put("callId", callId))
 
     fun exit(): JSONObject? = request(JSONObject().put("op", "exit"))
 
-    private fun request(body: JSONObject): JSONObject? = runCatching {
+    private fun request(body: JSONObject, readTimeoutMs: Int = 5_000): JSONObject? = runCatching {
         Socket().use { socket ->
-            socket.connect(InetSocketAddress("127.0.0.1", port), 1_000)
-            socket.soTimeout = 10_000
+            socket.tcpNoDelay = true
+            socket.connect(InetSocketAddress("127.0.0.1", port), 2_000)
+            socket.soTimeout = readTimeoutMs
             val writer = socket.getOutputStream().bufferedWriter()
             writer.write(body.put("token", token).toString())
             writer.newLine()
             writer.flush()
-            socket.getInputStream().bufferedReader().readLine()?.let(::JSONObject)
+            val line = socket.getInputStream().bufferedReader().readLine()
+            if (line == null) {
+                lastError = "shell closed socket without replying"
+                null
+            } else {
+                lastError = null
+                JSONObject(line)
+            }
         }
-    }.getOrNull()
+    }.getOrElse { err ->
+        lastError = "${err.javaClass.simpleName}: ${err.message ?: "no detail"}"
+        android.util.Log.w("ShellClient", "op=${body.optString("op")} failed: $lastError")
+        null
+    }
 
     private fun newToken(): String = ByteArray(24).also(SecureRandom()::nextBytes)
         .let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }

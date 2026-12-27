@@ -116,7 +116,8 @@ class EmbeddedHttpServer(
                 val wsKey = req.headers["sec-websocket-key"]
                 if (isUpgrade && !wsKey.isNullOrBlank()) {
                     sock.soTimeout = 0 // long-lived audio stream
-                    handleWebSocketUpgrade(req, wsKey, input, output)
+                    runCatching { sock.tcpNoDelay = true }
+                    handleWebSocketUpgrade(req, wsKey, sock, input, output)
                 } else {
                     val response = runCatching { handler.handleHttp(req) }
                         .getOrElse {
@@ -132,6 +133,7 @@ class EmbeddedHttpServer(
     private fun handleWebSocketUpgrade(
         req: HttpRequest,
         wsKey: String,
+        socket: Socket,
         input: InputStream,
         output: OutputStream,
     ) {
@@ -144,7 +146,7 @@ class EmbeddedHttpServer(
         }
         output.write(response.toByteArray(Charsets.US_ASCII))
         output.flush()
-        val ws = EmbeddedWebSocket(input, output)
+        val ws = EmbeddedWebSocket(input, output, onClose = { runCatching { socket.close() } })
         val accepted = handler.acceptWebSocket(req, ws)
         if (!accepted) {
             ws.close()

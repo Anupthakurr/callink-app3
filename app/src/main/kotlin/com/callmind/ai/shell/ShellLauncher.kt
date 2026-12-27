@@ -17,7 +17,9 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLProtocolException
@@ -29,10 +31,14 @@ import javax.net.ssl.SSLProtocolException
 object ShellLauncher {
     private const val TAG = "ShellLauncher"
     private const val CONNECT_TIMEOUT_MS = 6_000L
+    private const val SHELL_CMD_TIMEOUT_MS = 8_000L
     private const val PROCESS_NAME = "callmind_shell"
     private const val TCP_PORT = 5555
     private const val LOOPBACK_TIMEOUT_MS = 1_500L
     private const val LOG_PATH = "/data/local/tmp/callmind_shell.log"
+
+    private val hiddenApiPrepared = AtomicBoolean(false)
+    private val shellExecutor = Executors.newCachedThreadPool { Thread(it, "adb-shell-cmd").apply { isDaemon = true } }
 
     sealed interface Result {
         data object Running : Result
@@ -82,7 +88,9 @@ object ShellLauncher {
         val adb = CallMindAdbManager.get(context)
         return try {
             prepare()
-            if (!adb.isConnected && !connectLoopback(adb)) {
+            // Always start from a clean ADB transport so zombie TLS sockets cannot stall openStream().
+            runCatching { adb.disconnect() }
+            if (!connectLoopback(adb)) {
                 if (!isOnWifi(context)) return Result.NeedsWifi
                 enableWirelessDebugging(context)
                 if (!isWirelessDebuggingEnabled(context)) {
@@ -92,14 +100,24 @@ object ShellLauncher {
                     return Result.Failed("Wireless debugging port not found. Toggle Wireless debugging off & on, then tap Start.")
                 }
             }
-            // Best effort; some OEM ROMs (like MIUI without "USB debugging (Security settings)") disallow pm grant.
-            runCatching { grantSelfPermissions(adb) }
+            // Re-check before interrupting an already-healthy server launched concurrently.
+            if (client.isRunning()) return Result.Running
             client.exit()
             Thread.sleep(150)
             shell(adb, launchCommand(context, client))
+            var running = false
             repeat(30) {
-                if (client.isRunning()) return Result.Running
+                if (client.isRunning()) {
+                    running = true
+                    return@repeat
+                }
                 Thread.sleep(200)
+            }
+            if (running) {
+                // Best effort after the shell server is already live; never let a slow OEM `pm grant`
+                // interrupt or delay launching callmind_shell.
+                runCatching { grantSelfPermissions(adb) }
+                return Result.Running
             }
             val shellLog = runCatching { shell(adb, "tail -n 12 $LOG_PATH 2>/dev/null") }.getOrDefault("").trim()
             val detail = if (shellLog.isNotEmpty()) shellLog else "shell server did not respond on 127.0.0.1:${client.port}"
@@ -109,13 +127,16 @@ object ShellLauncher {
             Result.PairingRequired
         } catch (e: Exception) {
             Log.e(TAG, "launch failed", e)
-            runCatching { adb.disconnect() }
             if (looksLikeUnpairedCertError(e)) {
                 prefs(context).edit().putBoolean(KEY_PAIRED, false).apply()
                 Result.PairingRequired
             } else {
                 Result.Failed(e.message ?: e.javaClass.simpleName)
             }
+        } finally {
+            // Release the temporary ADB socket once callmind_shell (detached via setsid) is launched
+            // so stale TLS connections never accumulate against adbd on Android 15 OEM builds.
+            runCatching { adb.disconnect() }
         }
     }
 
@@ -241,7 +262,7 @@ object ShellLauncher {
     }.getOrDefault(false)
 
     private fun grantSelfPermissions(adb: CallMindAdbManager) {
-        shell(adb, "pm grant ${BuildConfig.APPLICATION_ID} ${Manifest.permission.WRITE_SECURE_SETTINGS}")
+        shell(adb, "pm grant ${BuildConfig.APPLICATION_ID} ${Manifest.permission.WRITE_SECURE_SETTINGS}", timeoutMs = 4_000L, disconnectOnTimeout = false)
     }
 
     private fun enableWirelessDebugging(context: Context) {
@@ -273,28 +294,48 @@ object ShellLauncher {
         return false
     }
 
-    private fun shell(adb: CallMindAdbManager, command: String, service: String = "shell:$command"): String {
-        val output = StringBuilder()
-        val stream = adb.openStream(service)
-        try {
-            val buffer = ByteArray(4096)
-            val input = stream.openInputStream()
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                output.append(String(buffer, 0, n))
+    private fun shell(
+        adb: CallMindAdbManager,
+        command: String,
+        service: String = "shell:$command",
+        timeoutMs: Long = SHELL_CMD_TIMEOUT_MS,
+        disconnectOnTimeout: Boolean = true,
+    ): String {
+        val future = shellExecutor.submit<String> {
+            val output = StringBuilder()
+            val stream = adb.openStream(service)
+            try {
+                val buffer = ByteArray(4096)
+                val input = stream.openInputStream()
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    output.append(String(buffer, 0, n))
+                }
+            } catch (e: java.io.IOException) {
+                if (!stream.isClosed && e.message?.contains("closed", ignoreCase = true) != true) throw e
+            } finally {
+                runCatching { stream.close() }
             }
-        } catch (e: java.io.IOException) {
-            if (!stream.isClosed && e.message?.contains("closed", ignoreCase = true) != true) throw e
-        } finally {
-            runCatching { stream.close() }
+            output.toString()
         }
-        if (output.isNotBlank()) Log.i(TAG, "shell output: ${output.trim()}")
-        return output.toString()
+        val text = try {
+            future.get(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            future.cancel(true)
+            if (disconnectOnTimeout) runCatching { adb.disconnect() }
+            throw java.io.IOException("ADB shell command timed out after ${timeoutMs}ms")
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw (e.cause ?: e)
+        }
+        if (text.isNotBlank()) Log.i(TAG, "shell output: ${text.trim()}")
+        return text
     }
 
     private fun prepare() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) HiddenApiBypass.addHiddenApiExemptions("L")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && hiddenApiPrepared.compareAndSet(false, true)) {
+            HiddenApiBypass.addHiddenApiExemptions("L")
+        }
     }
 
     private fun prefs(context: Context) =
