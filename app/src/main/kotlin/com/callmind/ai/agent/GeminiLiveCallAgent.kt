@@ -502,16 +502,22 @@ class GeminiLiveCallAgent(private val options: Options) {
 
         private val ASCII_END_PATTERNS = listOf(
             Regex("""\b(good\s?bye|bye|tata|ta\s+ta|alvida|good\s+night|see\s+you|talk\s+(to\s+you\s+)?later|call\s+(me\s+)?later)\b"""),
-            Regex("""\b(hang\s?up|end\s+(the\s+)?call|cut\s+(the\s+)?call|disconnect(\s+the\s+call)?)\b"""),
+            Regex("""\b(hang\s?up|end\s+(the\s+)?call|cut\s+(the\s+)?call|disconnect(\s+(the\s+)?call|\s+kar(\s?(do|de|dijiye|dijie))?)?)\b"""),
             Regex("""\b(nothing\s+else|that'?s\s+all|that\s+is\s+all|no\s+thanks?|no\s+thank\s+you|no\s+more)\b"""),
             Regex("""\b(not\s+interested|don'?t\s+call|do\s+not\s+call|stop\s+calling|wrong\s+number)\b"""),
-            Regex("""\b(rakh\s?do|rakho|rakhta|rakhti|kaat\s?do|cut\s+kar|kuch\s+nahi|bas\s+itna|nahi\s+chahiye|baad\s+mein)\b"""),
+            Regex("""\b(rakh\s?(do|de|dijiye|dijie|ta|ti|raha|rahi|iye|ie)|rakho|kaat\s?(do|de|dijiye|dijie|kar|karo|raha|rahi|iye|ie)|cut\s+kar(\s?(do|de|dijiye|dijie|o))?)\b"""),
+            Regex("""\b(band\s?kar(\s?(do|de|dijiye|dijie|o))?|call\s?(end|cut|band|khatam|samapt)|phone\s?(rakh|kaat|cut|band))\b"""),
+            Regex("""\b(kuch\s+(aur\s+)?nahi|bas\s+(itna|ab|ho\s+gaya)|nahi\s+chahiye|baad\s+mein)\b"""),
         )
 
         private val INDIC_END_PHRASES = listOf(
             "बाय", "टाटा", "अलविदा", "शुभ रात्रि",
-            "रख दो", "रखो", "रखता", "रखती", "फ़ोन रख", "फोन रख",
-            "काट दो", "बंद करो", "कुछ नहीं", "बस इतना", "नहीं चाहिए",
+            "रख दो", "रख दे", "रख दीजिए", "रख दीजिये", "रखिये", "रखिए", "रखो", "रखता", "रखती", "रख रहा", "रख रही",
+            "फ़ोन रख", "फोन रख", "कॉल रख",
+            "काट दो", "काट दे", "काट दीजिए", "काट दीजिये", "काटिये", "काटिए", "काटो", "कट कर",
+            "फ़ोन काट", "फोन काट", "कॉल काट", "कॉल बंद", "कॉल खत्म", "कॉल समाप्त", "समाप्त कर",
+            "बंद करो", "बंद कर दो", "बंद कर दे", "बंद कर दीजिए", "बंद कर दीजिये", "बंद कीजिए",
+            "कुछ नहीं", "कुछ और नहीं", "और कुछ नहीं", "बस इतना", "बस हो गया", "नहीं चाहिए",
             "गलत नंबर", "बाद में बात", "बाद में कॉल",
         )
 
