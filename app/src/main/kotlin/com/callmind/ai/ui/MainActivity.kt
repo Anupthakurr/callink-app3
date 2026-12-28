@@ -61,6 +61,7 @@ import com.callmind.ai.security.AppSecurity
 import com.callmind.ai.shell.PairingService
 import com.callmind.ai.shell.ShellLauncher
 import com.callmind.ai.telecom.CallRegistry
+import com.callmind.ai.update.RemoteConfigManager
 import java.io.File
 import java.text.NumberFormat
 import java.time.Instant
@@ -251,6 +252,20 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private lateinit var knowledgeLoadingWave: VoicePulseView
     private lateinit var knowledgeEmptyText: TextView
     private lateinit var knowledgeDocsContainer: LinearLayout
+    private lateinit var updateBanner: View
+    private lateinit var updateBannerTitle: TextView
+    private lateinit var updateBannerMeta: TextView
+    private lateinit var updateBannerButton: Button
+    private lateinit var announcementBanner: View
+    private lateinit var announcementText: TextView
+    private lateinit var announcementDismiss: ImageButton
+    private lateinit var appVersionText: TextView
+    private lateinit var updateStatusText: TextView
+    private lateinit var updateFeedUrlContainer: View
+    private lateinit var updateFeedUrlInput: EditText
+    private lateinit var updateProgressBar: ProgressBar
+    private lateinit var checkUpdatesButton: Button
+    private lateinit var installUpdateButton: Button
     private lateinit var launchOverlay: View
     private lateinit var launchLogoAnimView: GoCallSplashView
     private var launchFinished = false
@@ -260,6 +275,10 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private var pendingDial: Pair<String, Boolean>? = null
     private var pendingTestAi = false
     private var wifiDialog: AlertDialog? = null
+    private var blockingGateDialog: AlertDialog? = null
+    private var pendingInstallApk: File? = null
+    private var updateDownloading = false
+    private var updateChecking = false
 
     private val wifiCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -297,6 +316,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             return
         }
         CallMindBackend.initialize(this)
+        RemoteConfigManager.cleanupStaleApk(this)
         if (savedInstanceState == null) {
             LocalBackendService.start(this)
         }
@@ -353,6 +373,15 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         renderRecordingSummary()
         renderKnowledgeBase()
         renderStudio()
+        renderRemoteConfigUi()
+        showBlockingGateIfNeeded()
+        maybeAutoCheckUpdates()
+        pendingInstallApk?.let { staged ->
+            if (RemoteConfigManager.canRequestPackageInstalls(this)) {
+                pendingInstallApk = null
+                RemoteConfigManager.launchInstaller(this, staged)
+            }
+        }
         refreshAudioStatus()
         CallAudioPlayer.setListener { state ->
             runOnUiThread {
@@ -383,6 +412,8 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         salesController.onStop()
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifiCallback) }
         wifiDialog?.dismiss()
+        blockingGateDialog?.dismiss()
+        blockingGateDialog = null
         super.onPause()
     }
 
@@ -627,6 +658,35 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         knowledgeLoadingWave = findViewById<VoicePulseView>(R.id.knowledgeLoadingWave).apply { compact = true }
         knowledgeEmptyText = findViewById(R.id.knowledgeEmptyText)
         knowledgeDocsContainer = findViewById(R.id.knowledgeDocsContainer)
+        updateBanner = findViewById(R.id.updateBanner)
+        updateBannerTitle = findViewById(R.id.updateBannerTitle)
+        updateBannerMeta = findViewById(R.id.updateBannerMeta)
+        updateBannerButton = findViewById(R.id.updateBannerButton)
+        announcementBanner = findViewById(R.id.announcementBanner)
+        announcementText = findViewById(R.id.announcementText)
+        announcementDismiss = findViewById(R.id.announcementDismiss)
+        appVersionText = findViewById(R.id.appVersionText)
+        updateStatusText = findViewById(R.id.updateStatusText)
+        updateFeedUrlContainer = findViewById(R.id.updateFeedUrlContainer)
+        updateFeedUrlInput = findViewById(R.id.updateFeedUrlInput)
+        updateProgressBar = findViewById(R.id.updateProgressBar)
+        checkUpdatesButton = findViewById(R.id.checkUpdatesButton)
+        installUpdateButton = findViewById(R.id.installUpdateButton)
+
+        updateBannerButton.setOnClickListener { startInAppUpdate() }
+        announcementDismiss.setOnClickListener {
+            val id = RemoteConfigManager.cached(this)?.announcementId.orEmpty()
+            RemoteConfigManager.dismissAnnouncement(this, id)
+            renderRemoteConfigUi()
+        }
+        checkUpdatesButton.setOnClickListener { triggerManualUpdateCheck() }
+        installUpdateButton.setOnClickListener { startInAppUpdate() }
+        if (RemoteConfigManager.isUrlManagedByBuild()) {
+            updateFeedUrlContainer.visibility = View.GONE
+        } else {
+            updateFeedUrlContainer.visibility = View.VISIBLE
+            updateFeedUrlInput.setText(RemoteConfigManager.configUrl(this))
+        }
 
         callRecordingSwitch.setOnCheckedChangeListener { _, checked ->
             if (bindingSwitches) return@setOnCheckedChangeListener
@@ -667,7 +727,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
 
     private fun buildModelAndVoiceChips(currentModel: String) {
         modelPresetRow.removeAllViews()
-        for (model in AppSettings.PRESET_MODELS) {
+        for (model in RemoteConfigManager.effectivePresetModels(this)) {
             modelPresetRow.addView(
                 makeChip(model, selected = model == currentModel) {
                     geminiModelInput.setText(model)
@@ -2457,6 +2517,218 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     private fun formatTime(iso: String): String = runCatching {
         TIME_FMT.format(Instant.parse(iso).atZone(ZoneId.systemDefault()))
     }.getOrDefault(iso.take(16))
+
+    // ---- Remote Config & Direct Self-Updater ----
+
+    private fun renderRemoteConfigUi() {
+        if (!::appVersionText.isInitialized) return
+        val cfg = RemoteConfigManager.cached(this)
+        val status = RemoteConfigManager.status(this)
+        val url = RemoteConfigManager.configUrl(this)
+        appVersionText.text = "GoCall.AI v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
+
+        val showAnnouncement = cfg != null &&
+            cfg.announcement.isNotBlank() &&
+            !RemoteConfigManager.isAnnouncementDismissed(this, cfg.announcementId)
+        announcementBanner.visibility = if (showAnnouncement) View.VISIBLE else View.GONE
+        if (showAnnouncement && cfg != null) {
+            announcementText.text = cfg.announcement
+        }
+
+        if (status.updateAvailable && cfg != null) {
+            val verLabel = cfg.latestVersionName.ifBlank { "build ${cfg.latestVersionCode}" }
+            updateBanner.visibility = View.VISIBLE
+            updateBannerTitle.text = if (status.forceUpdate) "Update required · v$verLabel" else "Update available · v$verLabel"
+            updateBannerMeta.text = cfg.releaseNotes.ifBlank { "Tap Update to download and verify the latest release." }
+            updateBannerButton.isEnabled = !updateDownloading
+            updateBannerButton.text = if (updateDownloading) "Downloading..." else "Update"
+            installUpdateButton.visibility = View.VISIBLE
+            installUpdateButton.isEnabled = !updateDownloading
+            installUpdateButton.text = if (updateDownloading) "Downloading..." else "Download & update (v$verLabel)"
+        } else {
+            updateBanner.visibility = View.GONE
+            installUpdateButton.visibility = View.GONE
+        }
+
+        updateProgressBar.visibility = if (updateDownloading) View.VISIBLE else View.GONE
+        checkUpdatesButton.isEnabled = !updateChecking && !updateDownloading
+        checkUpdatesButton.text = if (updateChecking) "Checking..." else "Check for updates"
+
+        val lastMs = RemoteConfigManager.lastCheckMs(this)
+        val checkedSuffix = if (lastMs > 0L) {
+            " · checked ${formatTime(Instant.ofEpochMilli(lastMs).toString())}"
+        } else ""
+        updateStatusText.text = when {
+            updateDownloading -> "Downloading and verifying update..."
+            updateChecking -> "Checking update feed..."
+            status.isDisabled -> cfg?.disabledMessage?.ifBlank { "Temporarily unavailable." } ?: "Temporarily unavailable."
+            status.forceUpdate && cfg != null -> "Update required to v${cfg.latestVersionName.ifBlank { "build ${cfg.latestVersionCode}" }}"
+            status.updateAvailable && cfg != null -> "Update available: v${cfg.latestVersionName.ifBlank { "build ${cfg.latestVersionCode}" }}$checkedSuffix"
+            url.isBlank() -> "No update feed URL configured yet (stays fully offline)."
+            lastMs > 0L -> "Up to date$checkedSuffix"
+            else -> "Ready to check."
+        }
+    }
+
+    private fun maybeAutoCheckUpdates() {
+        if (!RemoteConfigManager.shouldAutoCheck(this)) return
+        updateChecking = true
+        renderRemoteConfigUi()
+        RemoteConfigManager.checkForUpdates(this) { result ->
+            runOnUiThread {
+                updateChecking = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (result.ok) {
+                    buildModelAndVoiceChips(geminiModelInput.text.toString().trim())
+                }
+                renderRemoteConfigUi()
+                showBlockingGateIfNeeded()
+            }
+        }
+    }
+
+    private fun triggerManualUpdateCheck() {
+        if (!RemoteConfigManager.isUrlManagedByBuild()) {
+            val entered = updateFeedUrlInput.text.toString().trim()
+            if (!RemoteConfigManager.setOverrideUrl(this, entered)) {
+                toast("Update feed URL must start with https://")
+                return
+            }
+            if (entered.isEmpty()) {
+                renderRemoteConfigUi()
+                toast("Update feed cleared (offline mode)")
+                return
+            }
+        }
+        updateChecking = true
+        renderRemoteConfigUi()
+        RemoteConfigManager.checkForUpdates(this) { result ->
+            runOnUiThread {
+                updateChecking = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (result.ok) {
+                    buildModelAndVoiceChips(geminiModelInput.text.toString().trim())
+                    val st = RemoteConfigManager.status(this)
+                    toast(if (st.updateAvailable) "Update available!" else "You're up to date")
+                } else {
+                    toast(result.error ?: "Update check failed")
+                }
+                renderRemoteConfigUi()
+                showBlockingGateIfNeeded()
+            }
+        }
+    }
+
+    private fun startInAppUpdate() {
+        val cfg = RemoteConfigManager.cached(this) ?: return
+        val status = RemoteConfigManager.status(this)
+        if (!status.updateAvailable) {
+            toast("No verified update available")
+            return
+        }
+        if (updateDownloading) return
+        updateDownloading = true
+        updateProgressBar.isIndeterminate = true
+        renderRemoteConfigUi()
+        ioExecutor.execute {
+            val cachedApk = RemoteConfigManager.cachedVerifiedApk(this, cfg)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (cachedApk != null) {
+                    updateDownloading = false
+                    updateProgressBar.isIndeterminate = false
+                    renderRemoteConfigUi()
+                    tryLaunchApkInstaller(cachedApk)
+                } else {
+                    RemoteConfigManager.downloadAndVerifyApk(
+                        context = this,
+                        config = cfg,
+                        onProgress = { got, total ->
+                            runOnUiThread {
+                                if (isFinishing || isDestroyed) return@runOnUiThread
+                                if (total > 0L) {
+                                    updateProgressBar.isIndeterminate = false
+                                    updateProgressBar.progress = ((got * 100L) / total).toInt().coerceIn(0, 100)
+                                }
+                            }
+                        },
+                        onComplete = { result ->
+                            runOnUiThread {
+                                updateDownloading = false
+                                updateProgressBar.isIndeterminate = false
+                                if (isFinishing || isDestroyed) return@runOnUiThread
+                                renderRemoteConfigUi()
+                                val apk = result.apkFile
+                                if (result.ok && apk != null) {
+                                    tryLaunchApkInstaller(apk)
+                                } else {
+                                    toast(result.error ?: "Update download failed")
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun tryLaunchApkInstaller(apkFile: File) {
+        if (!RemoteConfigManager.canRequestPackageInstalls(this)) {
+            pendingInstallApk = apkFile
+            AlertDialog.Builder(this, R.style.Cm_Dialog)
+                .setTitle("Allow app updates")
+                .setMessage("Enable \"Install unknown apps\" for GoCall.AI once so you can install the verified update.")
+                .setPositiveButton("Open settings") { _, _ ->
+                    RemoteConfigManager.openInstallPermissionSettings(this)
+                }
+                .setNegativeButton("Cancel") { _, _ -> pendingInstallApk = null }
+                .show()
+            return
+        }
+        if (!RemoteConfigManager.launchInstaller(this, apkFile)) {
+            toast("Could not open Android package installer")
+        }
+    }
+
+    private fun showBlockingGateIfNeeded() {
+        val cfg = RemoteConfigManager.cached(this) ?: return
+        val status = RemoteConfigManager.status(this)
+        if (!status.isDisabled && !status.forceUpdate) {
+            blockingGateDialog?.dismiss()
+            blockingGateDialog = null
+            return
+        }
+        if (isFinishing || isDestroyed || blockingGateDialog?.isShowing == true) return
+        val title = if (status.isDisabled) "GoCall.AI unavailable" else "Update required"
+        val body = when {
+            status.isDisabled -> cfg.disabledMessage.ifBlank {
+                "This version has been paused by the developer. Check again later."
+            }
+            else -> buildString {
+                val ver = cfg.latestVersionName.ifBlank { "build ${cfg.latestVersionCode}" }
+                append("Please update to GoCall.AI v$ver to continue.")
+                if (cfg.releaseNotes.isNotBlank()) append("\n\n").append(cfg.releaseNotes)
+            }
+        }
+        val builder = AlertDialog.Builder(this, R.style.Cm_Dialog)
+            .setTitle(title)
+            .setMessage(body)
+            .setCancelable(false)
+            .setNeutralButton("Check again") { d, _ ->
+                d.dismiss()
+                blockingGateDialog = null
+                triggerManualUpdateCheck()
+            }
+            .setNegativeButton("Close") { _, _ -> finishAffinity() }
+        if (status.forceUpdate && status.updateAvailable) {
+            builder.setPositiveButton("Update now") { d, _ ->
+                d.dismiss()
+                blockingGateDialog = null
+                startInAppUpdate()
+            }
+        }
+        blockingGateDialog = builder.show()
+    }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 

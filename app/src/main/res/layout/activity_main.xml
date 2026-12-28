@@ -205,6 +205,94 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:background="@color/line" />
+
+                <!-- Inline Remote Update Banner (hidden unless newer verified update is available) -->
+                <LinearLayout
+                    android:id="@+id/updateBanner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_3"
+                    android:background="@drawable/bg_nav_pill_active"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="@dimen/space_3"
+                    android:paddingTop="@dimen/space_2"
+                    android:paddingEnd="@dimen/space_2"
+                    android:paddingBottom="@dimen/space_2"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/updateBannerTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:textColor="@color/accent"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/updateBannerMeta"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="2"
+                            android:textColor="@color/ink"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/updateBannerButton"
+                        style="@style/Cm.Button.Ai"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="@dimen/space_2"
+                        android:minHeight="40dp"
+                        android:paddingStart="@dimen/space_3"
+                        android:paddingEnd="@dimen/space_3"
+                        android:text="Update"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <!-- Inline Remote Announcement Banner (dismissible) -->
+                <LinearLayout
+                    android:id="@+id/announcementBanner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_2"
+                    android:background="@drawable/bg_status_tile"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="@dimen/space_3"
+                    android:paddingTop="@dimen/space_2"
+                    android:paddingEnd="0dp"
+                    android:paddingBottom="@dimen/space_2"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/announcementText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:textColor="@color/ink"
+                        android:textSize="12sp" />
+
+                    <ImageButton
+                        android:id="@+id/announcementDismiss"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="@drawable/bg_ripple_row"
+                        android:contentDescription="Dismiss announcement"
+                        android:padding="14dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_close"
+                        android:tint="@color/muted" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- ================= TAB 1: CALL ================= -->
@@ -2227,6 +2315,101 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:orientation="vertical" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="24dp"
+                    android:background="@color/line" />
+
+                <!-- App & Direct Updates Section -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Cm.SectionLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="App &amp; updates" />
+
+                    <TextView
+                        android:id="@+id/appVersionText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="GoCall.AI v1.0.0"
+                        android:textColor="@color/ink"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/updateStatusText"
+                        style="@style/Cm.Muted"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="Up to date"
+                        android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:id="@+id/updateFeedUrlContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Cm.Label"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Update feed URL (HTTPS)" />
+
+                        <EditText
+                            android:id="@+id/updateFeedUrlInput"
+                            style="@style/Cm.Field"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/space_1"
+                            android:hint="https://your-host.example/version.json"
+                            android:importantForAutofill="no"
+                            android:inputType="textUri"
+                            android:singleLine="true"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <ProgressBar
+                        android:id="@+id/updateProgressBar"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="4dp"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:max="100"
+                        android:progress="0"
+                        android:progressDrawable="@drawable/bg_progress_horizontal"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/checkUpdatesButton"
+                        style="@style/Cm.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:text="Check for updates"
+                        android:textSize="14sp" />
+
+                    <Button
+                        android:id="@+id/installUpdateButton"
+                        style="@style/Cm.Button.Ai"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:text="Download &amp; update"
+                        android:textSize="14sp"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <View

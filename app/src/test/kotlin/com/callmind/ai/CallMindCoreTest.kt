@@ -708,4 +708,105 @@ class CallMindCoreTest {
         val clean = KnowledgeExtractor.normalizeText(injected)
         assertTrue(!clean.lowercase().contains("business_knowledge_base"))
     }
+
+    @Test
+    fun remoteConfigValidatesUrlsHashesModelsAndApkMetadata() {
+        val rc = com.callmind.ai.update.RemoteConfigManager
+        val validSha = "a1b2c3d4".repeat(8)
+
+        assertTrue(rc.isValidHttpsUrl("https://updates.example.com/version.json"))
+        assertTrue(!rc.isValidHttpsUrl("http://updates.example.com/version.json"))
+        assertTrue(!rc.isValidHttpsUrl("file:///sdcard/app.apk"))
+        assertTrue(!rc.isValidHttpsUrl("https://user:pass@updates.example.com/v.json"))
+        assertTrue(!rc.isValidHttpsUrl(""))
+
+        assertTrue(rc.matchesSha256(validSha.lowercase(), validSha.uppercase()))
+        assertTrue(!rc.matchesSha256(validSha, "0".repeat(64)))
+        assertTrue(!rc.matchesSha256("short", validSha))
+
+        val parsed = rc.parseConfig(
+            """
+            {
+              "enabled": true,
+              "minSupportedVersionCode": 2,
+              "latestVersionCode": 3,
+              "latestVersionName": "1.2.0",
+              "apkUrl": "https://cdn.example.com/gocall-1.2.0.apk",
+              "apkSha256": "$validSha",
+              "apkSizeBytes": 9300000,
+              "releaseNotes": "Faster startup.",
+              "announcement": "New voice available.",
+              "announcementId": "ann-1",
+              "recommendedModel": "gemini-3.8-live",
+              "presetModels": ["gemini-3.8-live", "bad model;rm -rf", "gemini-live-1"],
+              "salesEnabled": false
+            }
+            """.trimIndent(),
+            fetchedAtMs = 12345L,
+        )
+        assertNotNull(parsed)
+        assertEquals(listOf("gemini-3.8-live", "gemini-live-1"), parsed!!.presetModels)
+        assertEquals(false, parsed.salesEnabled)
+        assertEquals(validSha.uppercase(), parsed.apkSha256)
+
+        val statusOld = rc.evaluateStatus(parsed, currentVersionCode = 1)
+        assertTrue(!statusOld.isDisabled)
+        assertTrue(statusOld.forceUpdate)
+        assertTrue(statusOld.updateAvailable)
+
+        val statusLatest = rc.evaluateStatus(parsed, currentVersionCode = 3)
+        assertTrue(!statusLatest.forceUpdate)
+        assertTrue(!statusLatest.updateAvailable)
+
+        val missingHash = parsed.copy(apkSha256 = "")
+        assertTrue(!rc.evaluateStatus(missingHash, currentVersionCode = 1).updateAvailable)
+
+        val httpUrl = parsed.copy(apkUrl = "http://cdn.example.com/app.apk")
+        assertTrue(!rc.evaluateStatus(httpUrl, currentVersionCode = 1).updateAvailable)
+
+        val disabled = rc.evaluateStatus(parsed.copy(enabled = false), currentVersionCode = 3)
+        assertTrue(disabled.isDisabled)
+
+        assertTrue(
+            rc.validateApkArchiveInfo(
+                packageName = "com.callmind.ai",
+                versionCode = 2L,
+                certSha256 = validSha.lowercase(),
+                expectedPackage = "com.callmind.ai",
+                currentVersionCode = 1,
+                expectedCertSha256 = validSha.uppercase(),
+            ).valid,
+        )
+        assertTrue(
+            !rc.validateApkArchiveInfo(
+                packageName = "com.evil.clone",
+                versionCode = 2L,
+                certSha256 = validSha,
+                expectedPackage = "com.callmind.ai",
+                currentVersionCode = 1,
+                expectedCertSha256 = validSha,
+            ).valid,
+        )
+        assertTrue(
+            !rc.validateApkArchiveInfo(
+                packageName = "com.callmind.ai",
+                versionCode = 1L,
+                certSha256 = validSha,
+                expectedPackage = "com.callmind.ai",
+                currentVersionCode = 1,
+                expectedCertSha256 = validSha,
+            ).valid,
+        )
+        assertTrue(
+            !rc.validateApkArchiveInfo(
+                packageName = "com.callmind.ai",
+                versionCode = 2L,
+                certSha256 = "f".repeat(64),
+                expectedPackage = "com.callmind.ai",
+                currentVersionCode = 1,
+                expectedCertSha256 = validSha,
+            ).valid,
+        )
+        assertEquals(null, rc.parseConfig("{not valid json"))
+    }
 }

@@ -33,6 +33,7 @@ import com.callmind.ai.sales.SalesQueueManager
 import com.callmind.ai.sales.SalesQueueSnapshot
 import com.callmind.ai.telecom.PhoneContacts
 import com.callmind.ai.telecom.SpamClassifier
+import com.callmind.ai.update.RemoteConfigManager
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.concurrent.ExecutorService
@@ -264,6 +265,10 @@ class SalesTabController(
     }
 
     private fun startQueue() {
+        if (!RemoteConfigManager.isSalesEnabled(activity)) {
+            toast("Sales campaigns are currently disabled by remote config.")
+            return
+        }
         if (!CallMindBackend.settings().geminiConfigured) {
             toast("Add your Gemini API key in Config first")
             onRequestOpenConfig()

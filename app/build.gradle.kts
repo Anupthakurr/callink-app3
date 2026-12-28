@@ -18,6 +18,10 @@ android {
             ?: System.getenv("GOCALL_CERT_SHA256")
             ?: ""
         buildConfigField("String", "EXPECTED_CERT_SHA256", "\"$pinnedCert\"")
+        val remoteConfigUrl = ((project.findProperty("GOCALL_REMOTE_CONFIG_URL") as? String)
+            ?: System.getenv("GOCALL_REMOTE_CONFIG_URL")
+            ?: "").trim().replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "REMOTE_CONFIG_URL", "\"$remoteConfigUrl\"")
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
