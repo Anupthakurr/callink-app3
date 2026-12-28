@@ -52,9 +52,9 @@ GoCall.AI turns an Android phone's SIM card into an autonomous AI calling assist
 - **On-Device SQLite History & Transcripts**
   - Stores calls, call state events, live/completed transcripts, and AI-captured messages/summaries locally in `callmind.db`.
   - Filter by **All**, **AI calls**, **Messages**, or **Recordings**, and open any call for full chat bubbles, urgency level, callback details, and event timeline.
-- **Multilingual Auto-Detection & Code-Switching**
-  - **16 starting language options** in **Config → Language & Code-Switching**: *Auto-Detect (Dynamically Matches Caller's Language)*, Hindi (हिंदी), English (US / International), Maithili (मैथिली), Spanish (Español), French (Français), German (Deutsch), Japanese (日本語), Mandarin Chinese (中文), Arabic (العربية), Portuguese (Português), Russian (Русский), Italian (Italiano), Korean (한국어), Bengali (বাংলা), and Marathi (मराठी).
-  - Real-time dynamic detection and code-switching (including Hinglish and mixed regional dialects) while greeting and conversing in your chosen default language.
+- **Strict Language Lock & Anti-Repetition**
+  - **16 language options** in **Config → Language**: *Auto-Detect (Locks After First Clear Sentence)*, Hindi (हिंदी), English (US / International), Maithili (मैथिली), Spanish (Español), French (Français), German (Deutsch), Japanese (日本語), Mandarin Chinese (中文), Arabic (العربية), Portuguese (Português), Russian (Русский), Italian (Italiano), Korean (한국어), Bengali (বাংলা), and Marathi (मराठी).
+  - Stays locked in the selected language (or the caller's first clear full sentence in Auto-Detect) and switches **only** when the caller explicitly asks to change languages. Anti-repetition rules keep the AI from repeating stock phrases across turns, and polite Hindi/Hinglish hang-up phrases (e.g., `"काट दीजिए"`, `"रख दीजिए"`, `"बंद कर दीजिए"`, `"call cut kar do"`) are supported cleanly.
 - **Zero-Latency Business Knowledge Base Grounding**
   - Upload business documents (`.pdf`, `.docx`, `.txt`, `.md`, `.csv`, `.json`) directly in **Config → Business Knowledge Base**.
   - On-device extraction & tokenization (`pdfbox-android` for PDFs, streaming XML/ZIP for `.docx`, structured parsing for `.csv`/`.json`) stores documents in SQLite and keeps the combined context pre-built in memory (`0 ms` DB/vector-search lookup latency).
@@ -445,16 +445,16 @@ app/src/main/kotlin/com/callmind/ai/
 │   ├── SalesModels.kt               # SalesLead & SalesQueueSnapshot models
 │   └── SalesQueueManager.kt         # Sequential outbound sales dialer queue with delay, skip-spam & opt-out outcomes
 ├── security/
-│   ├── AppSecurity.kt               # Runtime integrity, cert-pin, debugger & hook checks
-│   └── KeystoreCrypto.kt            # Android Keystore AES-256-GCM encryption for stored secrets
+│   ├── AppSecurity.kt               # Runtime integrity, v2/v3 cert-pin, debugger & hook checks
+│   └── KeystoreCrypto.kt            # Fail-closed Keystore AES-256-GCM (enc:v2 AAD-bound) encryption
 ├── shell/
 │   ├── BootReceiver.kt              # Restarts service & audio helper after boot/update
-│   ├── CallMindAdbManager.kt        # RSA keypair manager for local ADB
+│   ├── CallMindAdbManager.kt        # Keystore-encrypted RSA keypair manager (0600) for local ADB
 │   ├── PairingService.kt            # In-notification Wireless debugging pairing flow
-│   ├── ShellClient.kt               # Loopback control socket client (127.0.0.1:47821)
-│   ├── ShellLauncher.kt             # pidof/setsid shell launcher + NSD TLS discovery fallback
+│   ├── ShellClient.kt               # Loopback control client (127.0.0.1:47821, encrypted token)
+│   ├── ShellLauncher.kt             # pidof/setsid shell launcher + stdin token-file handoff + NSD TLS
 │   ├── ShellRuntime.kt              # Shell attribution context for app_process
-│   └── ShellServerMain.kt           # Entry point for callmind_shell process (SO_REUSEADDR)
+│   └── ShellServerMain.kt           # Entry point for callmind_shell (MessageDigest.isEqual, fixed pool)
 ├── telecom/
 │   ├── CallCommandController.kt     # TelecomManager, Dual-SIM & audio-processing control
 │   ├── CallMindInCallService.kt     # Default-dialer InCallService + CallStyle notification lifecycle
@@ -489,11 +489,12 @@ app/src/main/kotlin/com/callmind/ai/
 
 No client-side Android APK can be made mathematically impossible to inspect on a rooted device, so GoCall.AI uses layered defense-in-depth to sharply raise the cost of decompilation, tampering, repackaging, and data extraction:
 
-- **R8 Obfuscation & Shrinking (`release`):** Full minification, resource shrinking, `-repackageclasses 'g'`, `-overloadaggressively`, renamed source attributes, and stripped `Log.v/d/i` calls (`app/proguard-rules.pro`). Keeps `ShellServerMain`, Android components, and reflected crypto/PDF/ADB libraries intact.
-- **Android Keystore AES-256-GCM Encryption:** `gemini_api_key` and `internal_token` are encrypted at rest with a hardware-backed Keystore key (`KeystoreCrypto.kt`, automatic one-way migration from legacy plaintext preferences).
-- **Runtime Integrity & Anti-Tamper (`AppSecurity.kt`):** Verifies package name, optional pinned signing certificate SHA-256 (`EXPECTED_CERT_SHA256`), `FLAG_DEBUGGABLE` tampering, attached debuggers, `/proc/self/status` `TracerPid`, and dynamic instrumentation markers (e.g., Frida/Xposed/Substrate via XOR-obfuscated checks) in release builds. Refuses to start the embedded backend if tampered.
-- **Network & Backup Hardening:** `network_security_config.xml` forces HTTPS/WSS globally and allows cleartext strictly on `127.0.0.1` / `localhost`. `allowBackup="false"`, `fullBackupContent="false"`, and `data_extraction_rules.xml` block cloud/USB extraction of SQLite DB, recordings, and keys.
-- **Externalized Release Signing:** Build a hardened, signature-pinned release APK without committing any keystore or secret:
+- **R8 Full Mode, Narrow Keep Rules & Release Log Stripping:** `android.enableR8.fullMode=true` (`gradle.properties`), `isMinifyEnabled = true`, `isShrinkResources = true`, `-repackageclasses 'g'`, `-overloadaggressively`, and renamed source attributes (`app/proguard-rules.pro`). Redundant wildcard keeps are removed (relying on R8 tracing + AAR consumer rules), keeping only `ShellServerMain.main`, XML-inflated view constructors, and dynamically loaded BouncyCastle classes. Strips `Log.v/d/i/w/e/println` from release APKs and disables `callmind_shell` stdout/file logs in release.
+- **Fail-Closed Android Keystore AES-256-GCM (`enc:v2:`):** `KeystoreCrypto.kt` binds ciphertexts to each storage slot using AAD (`enc:v2:<iv>:<ct>`, seamlessly migrating legacy `enc:v1:` and plaintext entries) and fails closed on Keystore errors instead of falling back to plaintext. Encrypts `gemini_api_key`, `internal_token`, the `shell_server` control token (`ShellClient.kt`), and the RSA-2048 ADB private key (`filesDir/adb/adbkey.pk8`, mode `0600`).
+- **Secret Redaction, Stdin Token Handoff & `FLAG_SECURE`:** `GeminiLiveProtocol.redactSecrets()` masks `?key=`, `&token=`, and `Bearer` values before logging or persisting `call_events`. `ShellLauncher` streams the control token over ADB stdin into a `0600` temp file that `ShellServerMain` reads and deletes immediately (keeping it out of `argv` / `/proc/<pid>/cmdline`). `MainActivity` enables `FLAG_SECURE` whenever the API key eye toggle reveals the key and automatically re-masks it in `onPause()`.
+- **Loopback IPC, Prompt & Upload Hygiene:** `EmbeddedHttpServer` validates `X-Device-Token` with constant-time `MessageDigest.isEqual` *before* replying `HTTP/1.1 101` (no `?token=` query fallback), omits wildcard CORS headers, rejects negative `Content-Length`, and bounds worker pools (`ShellServerMain` too). `SalesTabController` uses capped stream reads (`readUriCapped`), `CallMindBackend` cleans orphaned `.mix`/`.wav.tmp` files on startup, `MainActivity` sanitizes `ACTION_DIAL` input, and `KnowledgeExtractor` neutralizes literal `<BUSINESS_KNOWLEDGE_BASE>` / `</BUSINESS_KNOWLEDGE_BASE>` tags.
+- **Centralized Runtime Integrity & Anti-Tamper (`AppSecurity.kt`):** Enforced in `CallMindBackend.initialize()` (closing alternate entry-point bypasses) as well as `CallMindApplication` and `MainActivity`. Checks package name, active v2/v3 signing cert SHA-256 (`apkContentsSigners`), `FLAG_DEBUGGABLE`, attached debuggers, `/proc/self/status` `TracerPid`, and XOR-obfuscated instrumentation markers.
+- **Network, Backup & Release Signing Hardening:** `network_security_config.xml` forces HTTPS/WSS globally and allows cleartext strictly on `127.0.0.1` / `localhost`. `allowBackup="false"`, `fullBackupContent="false"`, and `data_extraction_rules.xml` block cloud/USB extraction. Release builds fail fast unless signing env vars and `GOCALL_CERT_SHA256` are provided (pass `-PallowUnsignedRelease=true` only for local verification):
 
 ```powershell
 $env:GOCALL_KEYSTORE_PATH = "C:\path\to\gocall-release.jks"
@@ -503,6 +504,8 @@ $env:GOCALL_KEY_PASSWORD = "..."
 $env:GOCALL_CERT_SHA256 = "YOUR_SIGNING_CERT_SHA256_HEX"
 gradle assembleRelease
 ```
+
+> **Note:** Archive `app/build/outputs/mapping/release/mapping.txt` privately for every shipped release (never commit it or ship it in the APK) so you can retrace release crash logs. For multi-user commercial deployments using a shared developer key, move Gemini key custody and Play Integrity verdict verification to a backend server.
 
 ---
 
@@ -525,7 +528,7 @@ gradle testDebugUnitTest assembleDebug
 ```
 
 - Output APK: `app/build/outputs/apk/debug/app-debug.apk`
-- Unit tests (`app/src/test/kotlin/com/callmind/ai/CallMindCoreTest.kt`, **26 tests passing**): covers PCM resampling, Gemini Live setup payloads, prompt construction (including knowledge base grounding, multilingual adaptation & sales prompts), RFC 6455 WebSocket handshake/framing, call state mapping, two-way WAV recording & mix clamping, `.txt`/`.md`/`.csv`/`.json`/`.docx`/`.pdf` document extraction, RMS level metering, contacts/call-history merging & filtering, anti-tamper/integrity security checks, manual spam list filtering, incoming-call `CallStyle` notification selection, missed-call detection & non-overlapping notification IDs, live-call registry priority, transient network reconnect eligibility, lead import (text/`.csv`/`.vcf` deduplication & spam flagging), sales queue outcome mapping, and the caller-consent AI hang-up guard.
+- Unit tests (`app/src/test/kotlin/com/callmind/ai/CallMindCoreTest.kt`, **27 tests passing**): covers PCM resampling, Gemini Live setup payloads, prompt construction (including knowledge base grounding, language lock, anti-repetition & sales prompts), RFC 6455 WebSocket handshake/framing, call state mapping, two-way WAV recording & mix clamping, `.txt`/`.md`/`.csv`/`.json`/`.docx`/`.pdf` document extraction, RMS level metering, contacts/call-history merging & filtering, anti-tamper/integrity security checks, secret redaction & knowledge-tag neutralization, manual spam list filtering, incoming-call `CallStyle` notification selection, missed-call detection & non-overlapping notification IDs, live-call registry priority, transient network reconnect eligibility, lead import (text/`.csv`/`.vcf` deduplication & spam flagging), sales queue outcome mapping, and the caller-consent AI hang-up guard (including polite Hindi/Hinglish phrases).
 
 ---
 
