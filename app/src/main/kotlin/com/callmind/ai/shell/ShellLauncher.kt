@@ -36,6 +36,7 @@ object ShellLauncher {
     private const val TCP_PORT = 5555
     private const val LOOPBACK_TIMEOUT_MS = 1_500L
     private const val LOG_PATH = "/data/local/tmp/callmind_shell.log"
+    private const val TOKEN_FILE_PATH = "/data/local/tmp/.callmind_tok"
 
     private val hiddenApiPrepared = AtomicBoolean(false)
     private val shellExecutor = Executors.newCachedThreadPool { Thread(it, "adb-shell-cmd").apply { isDaemon = true } }
@@ -104,6 +105,7 @@ object ShellLauncher {
             if (client.isRunning()) return Result.Running
             client.exit()
             Thread.sleep(150)
+            writeTokenFile(adb, client.token)
             shell(adb, launchCommand(context, client))
             var running = false
             repeat(30) {
@@ -119,7 +121,11 @@ object ShellLauncher {
                 runCatching { grantSelfPermissions(adb) }
                 return Result.Running
             }
-            val shellLog = runCatching { shell(adb, "tail -n 12 $LOG_PATH 2>/dev/null") }.getOrDefault("").trim()
+            val shellLog = if (BuildConfig.DEBUG) {
+                runCatching { shell(adb, "tail -n 12 $LOG_PATH 2>/dev/null") }.getOrDefault("").trim()
+            } else {
+                ""
+            }
             val detail = if (shellLog.isNotEmpty()) shellLog else "shell server did not respond on 127.0.0.1:${client.port}"
             Result.Failed(detail)
         } catch (_: AdbPairingRequiredException) {
@@ -225,16 +231,51 @@ object ShellLauncher {
             .toSet()
     }.getOrDefault(emptySet())
 
+    /**
+     * Streams the control token over ADB stdin into a 0600 temp file so the token never appears
+     * in shell or app_process argv (/proc/<pid>/cmdline). ShellServerMain deletes it immediately.
+     */
+    private fun writeTokenFile(adb: CallMindAdbManager, token: String) {
+        val future = shellExecutor.submit {
+            val stream = adb.openStream("shell:umask 077; head -n 1 > $TOKEN_FILE_PATH")
+            try {
+                val out = stream.openOutputStream()
+                out.write((token + "\n").toByteArray(Charsets.US_ASCII))
+                out.flush()
+                // Drain until `head -n 1` exits cleanly.
+                val buf = ByteArray(256)
+                val input = stream.openInputStream()
+                while (input.read(buf) >= 0) { /* drain */ }
+            } catch (e: java.io.IOException) {
+                if (!stream.isClosed && e.message?.contains("closed", ignoreCase = true) != true) throw e
+            } finally {
+                runCatching { stream.close() }
+            }
+        }
+        try {
+            future.get(SHELL_CMD_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            future.cancel(true)
+            runCatching { adb.disconnect() }
+            throw java.io.IOException("Timed out writing shell control token")
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw (e.cause ?: e)
+        }
+    }
+
     private fun launchCommand(context: Context, client: ShellClient): String {
         val apk = context.applicationInfo.sourceDir
         val main = ShellServerMain::class.java.name
+        val logMode = if (BuildConfig.DEBUG) "debug" else "release"
+        val redirect = if (BuildConfig.DEBUG) "umask 077; >$LOG_PATH; " else ""
+        val logTarget = if (BuildConfig.DEBUG) ">$LOG_PATH 2>&1" else ">/dev/null 2>&1"
         // Use pidof (exact argv[0] match) so we never self-kill the launching sh -c process
         // (toybox pkill -f matches the shell's own command line), and sleep briefly after &
         // so setsid detaches before adbd closes the pty.
         return "for p in \$(pidof $PROCESS_NAME 2>/dev/null); do kill -9 \"\$p\" 2>/dev/null; done; " +
-            "sleep 0.2; " +
+            "sleep 0.2; $redirect" +
             "CLASSPATH='$apk' nohup setsid app_process /system/bin --nice-name=$PROCESS_NAME $main " +
-            "${client.port} '${client.token}' ${client.version} </dev/null >$LOG_PATH 2>&1 & " +
+            "${client.port} --token-file $TOKEN_FILE_PATH ${client.version} $logMode </dev/null $logTarget & " +
             "sleep 0.6"
     }
 

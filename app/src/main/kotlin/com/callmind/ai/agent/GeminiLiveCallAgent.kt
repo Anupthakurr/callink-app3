@@ -387,7 +387,8 @@ class GeminiLiveCallAgent(private val options: Options) {
 
     private fun fail(message: String) {
         if (!closed.compareAndSet(false, true)) return
-        Log.e(TAG, "agent ${options.callId} failed: $message")
+        val safeMessage = GeminiLiveProtocol.redactSecrets(message)
+        Log.e(TAG, "agent ${options.callId} failed: $safeMessage")
         maxDurationTask?.cancel(false)
         hangupTask?.cancel(false)
         reconnectTask?.cancel(false)
@@ -395,7 +396,7 @@ class GeminiLiveCallAgent(private val options: Options) {
         runCatching { socket?.close(1011, "error") }
         socket = null
         scheduler.shutdownNow()
-        options.onStatus("error", message)
+        options.onStatus("error", safeMessage)
         options.onEnded(snapshotTranscript())
         client.dispatcher.executorService.shutdown()
     }
@@ -403,7 +404,8 @@ class GeminiLiveCallAgent(private val options: Options) {
     private fun tryReconnect(wsCode: Int?, reason: String): Boolean {
         if (closed.get() || hangupRequested.get()) return false
         if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) return false
-        if (!shouldRetryDisconnect(wsCode, reason)) return false
+        val safeReason = GeminiLiveProtocol.redactSecrets(reason)
+        if (!shouldRetryDisconnect(wsCode, safeReason)) return false
 
         val attempt = ++reconnectAttempts
         val delayMs = RECONNECT_DELAYS_MS[(attempt - 1).coerceAtMost(RECONNECT_DELAYS_MS.lastIndex)]
@@ -412,8 +414,8 @@ class GeminiLiveCallAgent(private val options: Options) {
         synchronized(outBuffer) { outBuffer.reset() }
         runCatching { socket?.cancel() }
         socket = null
-        options.onDebugEvent?.invoke("ai.reconnecting", mapOf("attempt" to attempt.toString(), "reason" to reason.take(80)))
-        Log.w(TAG, "transient Gemini drop for ${options.callId} ($reason); retry $attempt/$MAX_RECONNECT_ATTEMPTS in ${delayMs}ms")
+        options.onDebugEvent?.invoke("ai.reconnecting", mapOf("attempt" to attempt.toString(), "reason" to safeReason.take(80)))
+        Log.w(TAG, "transient Gemini drop for ${options.callId} ($safeReason); retry $attempt/$MAX_RECONNECT_ATTEMPTS in ${delayMs}ms")
         options.onStatus("reconnecting", "Network changed — reconnecting AI ($attempt/$MAX_RECONNECT_ATTEMPTS)...")
         reconnectTask = scheduler.schedule({
             if (!closed.get() && !hangupRequested.get()) openSocket()

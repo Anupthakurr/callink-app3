@@ -212,6 +212,7 @@ object KnowledgeExtractor {
             .replace('\r', '\n')
             .replace('\u00A0', ' ')
             .replace(CONTROL_CHARS_REGEX, " ")
+            .replace(KB_DELIMITER_REGEX, "[removed-tag]")
         val lines = unified.split('\n').map { line ->
             line.replace(HORIZONTAL_SPACE_REGEX, " ").trim()
         }
@@ -564,6 +565,7 @@ object KnowledgeExtractor {
     }
 
     private val CONTROL_CHARS_REGEX = Regex("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]")
+    private val KB_DELIMITER_REGEX = Regex("</?\\s*BUSINESS_KNOWLEDGE_BASE\\s*>", RegexOption.IGNORE_CASE)
     private val HORIZONTAL_SPACE_REGEX = Regex("[\\t ]+")
     private val TOKEN_REGEX = Regex("[\\p{L}\\p{N}]+(?:['’.-][\\p{L}\\p{N}]+)*|[$₹€£¥%]+|[^\\s\\p{L}\\p{N}]+")
 }

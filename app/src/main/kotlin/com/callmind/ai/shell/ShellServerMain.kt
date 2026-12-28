@@ -4,11 +4,14 @@ import android.os.Process
 import android.util.Log
 import com.callmind.ai.audio.CallAudioEngine
 import org.json.JSONObject
+import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.security.MessageDigest
 import java.time.Instant
+import java.util.concurrent.Executors
 import kotlin.system.exitProcess
 
 /**
@@ -17,20 +20,35 @@ import kotlin.system.exitProcess
  */
 object ShellServerMain {
     private const val TAG = "CallMindShell"
+    private val controlPool = Executors.newFixedThreadPool(4)
+
+    @Volatile
+    private var debugLogsEnabled = false
 
     @JvmStatic
     fun main(args: Array<String>) {
+        // Parse: <port> --token-file <path> <version> [debug|release]
+        val port = args.getOrNull(0)?.toIntOrNull() ?: exitWith("missing port")
+        val (token, version, mode) = if (args.getOrNull(1) == "--token-file") {
+            val filePath = args.getOrNull(2) ?: exitWith("missing token file")
+            val tok = readAndDeleteTokenFile(filePath)
+            Triple(tok, args.getOrNull(3)?.toLongOrNull() ?: 0L, args.getOrNull(4).orEmpty())
+        } else {
+            Triple(args.getOrNull(1) ?: exitWith("missing token"), args.getOrNull(2)?.toLongOrNull() ?: 0L, args.getOrNull(3).orEmpty())
+        }
+        if (token.isBlank()) exitWith("empty token")
+        debugLogsEnabled = mode == "debug"
+
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             Log.e(TAG, "uncaught exception on ${thread.name}", throwable)
-            logLine("uncaught exception on ${thread.name}: ${throwable.stackTraceToString()}")
+            if (debugLogsEnabled) {
+                logLine("uncaught exception on ${thread.name}: ${throwable.stackTraceToString()}")
+            }
         }
         Runtime.getRuntime().addShutdownHook(
             Thread({ logLine("shutdown hook invoked (pid=${Process.myPid()})") }, "shell-shutdown"),
         )
 
-        val port = args.getOrNull(0)?.toIntOrNull() ?: exitWith("missing port")
-        val token = args.getOrNull(1) ?: exitWith("missing token")
-        val version = args.getOrNull(2)?.toLongOrNull() ?: 0L
         logLine("starting uid=${Process.myUid()} pid=${Process.myPid()} port=$port version=$version")
 
         val context = runCatching { ShellRuntime.install() }
@@ -53,7 +71,16 @@ object ShellServerMain {
 
         while (true) {
             val socket = server.accept()
-            Thread({ serve(socket, token, version, engine) }, "shell-control").start()
+            controlPool.execute { serve(socket, token, version, engine) }
+        }
+    }
+
+    private fun readAndDeleteTokenFile(path: String): String {
+        val file = File(path)
+        return try {
+            file.readText(Charsets.US_ASCII).lineSequence().firstOrNull()?.trim().orEmpty()
+        } finally {
+            runCatching { file.delete() }
         }
     }
 
@@ -62,9 +89,11 @@ object ShellServerMain {
             socket.soTimeout = 10_000
             val reader = socket.getInputStream().bufferedReader()
             val writer = socket.getOutputStream().bufferedWriter()
+            val expected = token.toByteArray(Charsets.UTF_8)
             val reply = runCatching {
                 val request = JSONObject(reader.readLine() ?: return)
-                if (request.optString("token") != token) return
+                val supplied = request.optString("token").toByteArray(Charsets.UTF_8)
+                if (!MessageDigest.isEqual(supplied, expected)) return
                 handle(request, version, engine)
             }.getOrElse { JSONObject().put("ok", false).put("error", it.message ?: it.toString()) }
             writer.write(reply.toString())
@@ -108,6 +137,7 @@ object ShellServerMain {
     }
 
     private fun logLine(message: String) {
+        if (!debugLogsEnabled) return
         System.out.println("${Instant.now()} $message")
         System.out.flush()
     }

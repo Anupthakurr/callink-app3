@@ -9,18 +9,22 @@ import android.os.PowerManager
 import android.telecom.Call
 import android.telecom.DisconnectCause
 import android.util.Log
+import com.callmind.ai.BuildConfig
 import com.callmind.ai.agent.GeminiLiveCallAgent
+import com.callmind.ai.agent.GeminiLiveProtocol
 import com.callmind.ai.agent.LocalMicAudioIo
 import com.callmind.ai.audio.CallAudioBridge
 import com.callmind.ai.audio.CallRecorder
 import com.callmind.ai.audio.LocalMediaChannel
 import com.callmind.ai.audio.MediaStream
+import com.callmind.ai.security.AppSecurity
 import com.callmind.ai.telecom.CallCommandController
 import com.callmind.ai.telecom.CallNotificationManager
 import com.callmind.ai.telecom.CallRegistry
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
 import java.util.Base64
 import java.util.UUID
@@ -109,12 +113,16 @@ object CallMindBackend {
         synchronized(lock) {
             if (appContext != null) return
             val ctx = context.applicationContext
+            if (!BuildConfig.DEBUG && AppSecurity.check(ctx).tampered) {
+                return
+            }
             appContext = ctx
             db = CallDatabase(ctx)
             settingsStore = SettingsStore(ctx)
             controller = CallCommandController(ctx)
         }
         KnowledgeExtractor.initPdfBox(context.applicationContext)
+        cleanupOrphanedMixFiles(context.applicationContext)
         reloadKnowledgeCache()
         reloadSalesKnowledgeCache()
         startInternalMediaServer()
@@ -352,7 +360,7 @@ object CallMindBackend {
         notifyListeners()
     }
 
-    fun internalToken(): String = settingsStore.load().internalToken
+    fun internalToken(): String = if (::settingsStore.isInitialized) settingsStore.load().internalToken else ""
 
     fun internalMediaUrl(callId: String): String? {
         val port = internalMediaServer?.actualPort ?: return null
@@ -1027,6 +1035,16 @@ object CallMindBackend {
         }
     }
 
+    private fun cleanupOrphanedMixFiles(context: Context) {
+        ioWorker.execute {
+            runCatching {
+                val dir = File(context.filesDir, "recordings")
+                dir.listFiles { f -> f.isFile && (f.name.endsWith(".mix") || f.name.endsWith(".wav.tmp")) }
+                    ?.forEach { runCatching { it.delete() } }
+            }
+        }
+    }
+
     private fun createRecorderIfEnabled(callId: String, cfg: AppSettings): CallRecorder? {
         if (!cfg.callRecordingEnabled) return null
         val ctx = appContext ?: return null
@@ -1137,13 +1155,20 @@ object CallMindBackend {
                 override fun handleHttp(req: EmbeddedHttpServer.HttpRequest): EmbeddedHttpServer.HttpResponse =
                     EmbeddedHttpServer.HttpResponse.error(404, "NOT_FOUND", "internal media endpoint only")
 
-                override fun acceptWebSocket(req: EmbeddedHttpServer.HttpRequest, ws: EmbeddedWebSocket): Boolean {
+                override fun authorizeWebSocket(req: EmbeddedHttpServer.HttpRequest): Boolean {
                     if (req.path != "/v1/device-media") return false
-                    val token = req.headers["x-device-token"] ?: req.query["token"].orEmpty()
-                    if (token != settingsStore.load().internalToken) {
+                    if (req.query["callId"].isNullOrBlank()) return false
+                    val supplied = req.headers["x-device-token"].orEmpty().toByteArray(Charsets.UTF_8)
+                    val expected = internalToken().toByteArray(Charsets.UTF_8)
+                    val ok = expected.isNotEmpty() && MessageDigest.isEqual(supplied, expected)
+                    if (!ok) {
                         Log.w(TAG, "rejected unauthorized loopback media ws")
-                        return false
                     }
+                    return ok
+                }
+
+                override fun acceptWebSocket(req: EmbeddedHttpServer.HttpRequest, ws: EmbeddedWebSocket): Boolean {
+                    if (!authorizeWebSocket(req)) return false
                     val callId = req.query["callId"].orEmpty()
                     if (callId.isBlank()) return false
 
@@ -1212,7 +1237,7 @@ object CallMindBackend {
                 updateLiveState(liveAgentState.copy(callId = callId, audioStatus = "live"))
             }
             "error" -> {
-                val msg = json.optString("message").ifBlank { "audio engine error" }
+                val msg = GeminiLiveProtocol.redactSecrets(json.optString("message").ifBlank { "audio engine error" })
                 Log.e(TAG, "audio error for $callId: $msg")
                 db.addEvent(callId, "audio.error", mapOf("error" to msg))
                 updateLiveState(liveAgentState.copy(callId = callId, audioStatus = "error", error = msg))

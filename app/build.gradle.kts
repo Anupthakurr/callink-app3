@@ -24,7 +24,16 @@ android {
     val keystorePass = System.getenv("GOCALL_KEYSTORE_PASSWORD")
     val keyAlias = System.getenv("GOCALL_KEY_ALIAS")
     val keyPass = System.getenv("GOCALL_KEY_PASSWORD")
-    if (!keystorePath.isNullOrBlank() && !keystorePass.isNullOrBlank() && !keyAlias.isNullOrBlank() && !keyPass.isNullOrBlank()) {
+    val hasReleaseSigning = !keystorePath.isNullOrBlank() &&
+        !keystorePass.isNullOrBlank() &&
+        !keyAlias.isNullOrBlank() &&
+        !keyPass.isNullOrBlank()
+    val pinnedCertVal = (project.findProperty("GOCALL_CERT_SHA256") as? String)
+        ?: System.getenv("GOCALL_CERT_SHA256")
+        ?: ""
+    val allowUnsignedRelease = (project.findProperty("allowUnsignedRelease") as? String)
+        ?.equals("true", ignoreCase = true) == true
+    if (hasReleaseSigning) {
         signingConfigs {
             create("release") {
                 storeFile = file(keystorePath)
@@ -34,6 +43,18 @@ android {
                 enableV1Signing = false
                 enableV2Signing = true
                 enableV3Signing = true
+            }
+        }
+    }
+
+    gradle.taskGraph.whenReady {
+        val buildingRelease = allTasks.any { it.name.contains("Release", ignoreCase = false) && it.path.startsWith(":app:") }
+        if (buildingRelease && !allowUnsignedRelease) {
+            check(hasReleaseSigning) {
+                "Release signing env vars (GOCALL_KEYSTORE_PATH/PASSWORD, GOCALL_KEY_ALIAS, GOCALL_KEY_PASSWORD) are required. Pass -PallowUnsignedRelease=true only for local verification."
+            }
+            check(pinnedCertVal.isNotBlank()) {
+                "GOCALL_CERT_SHA256 must be set for release builds so AppSecurity signature pinning is active. Pass -PallowUnsignedRelease=true only for local verification."
             }
         }
     }

@@ -12,6 +12,14 @@ object GeminiLiveProtocol {
     fun buildWsUrl(apiKey: String): String =
         "$WS_BASE?key=${URLEncoder.encode(apiKey.trim(), Charsets.UTF_8.name())}"
 
+    /** Masks query-string API keys and bearer tokens before logging or persisting error strings. */
+    fun redactSecrets(text: String): String = text
+        .replace(KEY_QUERY_REGEX, "$1[REDACTED]")
+        .replace(BEARER_REGEX, "$1 [REDACTED]")
+
+    private val KEY_QUERY_REGEX = Regex("""([?&](?:key|token|api_key)=)[^&\s"'<>]+""", RegexOption.IGNORE_CASE)
+    private val BEARER_REGEX = Regex("""(Bearer)\s+[A-Za-z0-9._\-+/=]+""", RegexOption.IGNORE_CASE)
+
     fun normalizeModel(model: String): String {
         val trimmed = model.trim()
         return if (trimmed.startsWith("models/")) trimmed else "models/$trimmed"

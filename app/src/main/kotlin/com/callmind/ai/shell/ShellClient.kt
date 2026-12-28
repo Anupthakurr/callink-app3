@@ -1,6 +1,7 @@
 package com.callmind.ai.shell
 
 import android.content.Context
+import com.callmind.ai.security.KeystoreCrypto
 import org.json.JSONObject
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -15,8 +16,16 @@ class ShellClient(context: Context) {
     val port: Int = DEFAULT_PORT
 
     val token: String
-        get() = prefs.getString(KEY_TOKEN, null) ?: newToken().also {
-            prefs.edit().putString(KEY_TOKEN, it).apply()
+        get() {
+            val raw = prefs.getString(KEY_TOKEN, null).orEmpty()
+            var decoded = KeystoreCrypto.decrypt(raw, aad = TOKEN_AAD)
+            if (decoded.isBlank()) {
+                decoded = newToken()
+                prefs.edit().putString(KEY_TOKEN, KeystoreCrypto.encrypt(decoded, aad = TOKEN_AAD)).apply()
+            } else if (!KeystoreCrypto.isEncrypted(raw)) {
+                prefs.edit().putString(KEY_TOKEN, KeystoreCrypto.encrypt(decoded, aad = TOKEN_AAD)).apply()
+            }
+            return decoded
         }
 
     fun ping(): JSONObject? = request(JSONObject().put("op", "ping"), readTimeoutMs = 2_500)
@@ -75,5 +84,6 @@ class ShellClient(context: Context) {
     private companion object {
         const val DEFAULT_PORT = 47_821
         const val KEY_TOKEN = "token"
+        const val TOKEN_AAD = "shell_server_token"
     }
 }

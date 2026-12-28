@@ -14,18 +14,18 @@ class SettingsStore(context: Context) {
     @Synchronized
     fun load(): AppSettings {
         val rawInternal = prefs.getString(KEY_INTERNAL_TOKEN, "").orEmpty()
-        var internalToken = KeystoreCrypto.decrypt(rawInternal)
+        var internalToken = KeystoreCrypto.decrypt(rawInternal, aad = KEY_INTERNAL_TOKEN)
         if (internalToken.isBlank()) {
             internalToken = randomToken(32)
-            prefs.edit().putString(KEY_INTERNAL_TOKEN, KeystoreCrypto.encrypt(internalToken)).apply()
+            prefs.edit().putString(KEY_INTERNAL_TOKEN, KeystoreCrypto.encrypt(internalToken, aad = KEY_INTERNAL_TOKEN)).apply()
         } else if (!KeystoreCrypto.isEncrypted(rawInternal)) {
-            prefs.edit().putString(KEY_INTERNAL_TOKEN, KeystoreCrypto.encrypt(internalToken)).apply()
+            prefs.edit().putString(KEY_INTERNAL_TOKEN, KeystoreCrypto.encrypt(internalToken, aad = KEY_INTERNAL_TOKEN)).apply()
         }
 
         val rawGemini = prefs.getString(KEY_GEMINI_API_KEY, "").orEmpty()
-        val geminiKey = KeystoreCrypto.decrypt(rawGemini)
+        val geminiKey = KeystoreCrypto.decrypt(rawGemini, aad = KEY_GEMINI_API_KEY)
         if (geminiKey.isNotEmpty() && !KeystoreCrypto.isEncrypted(rawGemini)) {
-            prefs.edit().putString(KEY_GEMINI_API_KEY, KeystoreCrypto.encrypt(geminiKey)).apply()
+            prefs.edit().putString(KEY_GEMINI_API_KEY, KeystoreCrypto.encrypt(geminiKey, aad = KEY_GEMINI_API_KEY)).apply()
         }
 
         return AppSettings(
@@ -51,7 +51,7 @@ class SettingsStore(context: Context) {
     @Synchronized
     fun save(settings: AppSettings) {
         prefs.edit()
-            .putString(KEY_GEMINI_API_KEY, KeystoreCrypto.encrypt(settings.geminiApiKey.trim()))
+            .putString(KEY_GEMINI_API_KEY, KeystoreCrypto.encrypt(settings.geminiApiKey.trim(), aad = KEY_GEMINI_API_KEY))
             .putString(KEY_GEMINI_MODEL, settings.geminiModel.trim().ifBlank { AppSettings.DEFAULT_MODEL })
             .putString(KEY_VOICE, settings.voice.trim().ifBlank { AppSettings.DEFAULT_VOICE })
             .putString(KEY_DEFAULT_LANGUAGE, AppSettings.languageByCode(settings.defaultLanguage).code)

@@ -9,7 +9,10 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -49,13 +52,20 @@ class EmbeddedHttpServer(
 
     interface RequestHandler {
         fun handleHttp(req: HttpRequest): HttpResponse
+        fun authorizeWebSocket(req: HttpRequest): Boolean = true
         fun acceptWebSocket(req: HttpRequest, ws: EmbeddedWebSocket): Boolean
     }
 
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
-    private val workers = Executors.newCachedThreadPool()
+    private val workers = ThreadPoolExecutor(
+        2,
+        8,
+        30L,
+        TimeUnit.SECONDS,
+        ArrayBlockingQueue(16),
+    )
 
     @Volatile
     var actualPort: Int = -1
@@ -79,7 +89,11 @@ class EmbeddedHttpServer(
         acceptThread = Thread({
             while (running.get()) {
                 val client = runCatching { socket.accept() }.getOrNull() ?: break
-                workers.execute { serveClient(client) }
+                try {
+                    workers.execute { serveClient(client) }
+                } catch (_: RejectedExecutionException) {
+                    runCatching { client.close() }
+                }
             }
         }, "cm-http-$actualPort").apply { start() }
         Log.i(TAG, "listening on $bindHost:$actualPort")
@@ -115,6 +129,10 @@ class EmbeddedHttpServer(
                 val isUpgrade = req.headers["upgrade"].equals("websocket", ignoreCase = true)
                 val wsKey = req.headers["sec-websocket-key"]
                 if (isUpgrade && !wsKey.isNullOrBlank()) {
+                    if (!handler.authorizeWebSocket(req)) {
+                        writeHttpResponse(output, HttpResponse.error(401, "UNAUTHORIZED", "invalid credentials"))
+                        return
+                    }
                     sock.soTimeout = 0 // long-lived audio stream
                     runCatching { sock.tcpNoDelay = true }
                     handleWebSocketUpgrade(req, wsKey, sock, input, output)
@@ -174,7 +192,10 @@ class EmbeddedHttpServer(
             }
         }
 
-        val rawLength = headers["content-length"]?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        val rawLength = headers["content-length"]?.toLongOrNull() ?: 0L
+        if (rawLength < 0L) {
+            throw BodyTooLargeException("Invalid negative Content-Length.")
+        }
         if (rawLength > MAX_BODY_BYTES.toLong()) {
             throw BodyTooLargeException("Upload body exceeds ${MAX_BODY_BYTES / (1024 * 1024)} MB limit.")
         }
@@ -244,9 +265,7 @@ class EmbeddedHttpServer(
             append("HTTP/1.1 ").append(response.status).append(' ').append(reason).append("\r\n")
             append("Content-Type: ").append(response.contentType).append("\r\n")
             append("Content-Length: ").append(bodyBytes.size).append("\r\n")
-            append("Access-Control-Allow-Origin: *\r\n")
-            append("Access-Control-Allow-Headers: Authorization, Content-Type, X-API-Key\r\n")
-            append("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS\r\n")
+            append("X-Content-Type-Options: nosniff\r\n")
             append("Connection: close\r\n\r\n")
         }
         output.write(header.toByteArray(Charsets.US_ASCII))

@@ -26,6 +26,7 @@ import com.callmind.ai.R
 import com.callmind.ai.audio.CallAudioBridge
 import com.callmind.ai.audio.CallRecorder
 import com.callmind.ai.backend.CallMindBackend
+import com.callmind.ai.backend.KnowledgeExtractor
 import com.callmind.ai.sales.LeadImporter
 import com.callmind.ai.sales.SalesLead
 import com.callmind.ai.sales.SalesQueueManager
@@ -543,8 +544,7 @@ class SalesTabController(
         val mime = runCatching { activity.contentResolver.getType(uri) }.getOrNull()
         io.execute {
             runCatching {
-                val bytes = activity.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("Could not open selected file.")
+                val bytes = readUriCapped(uri, KnowledgeExtractor.MAX_FILE_BYTES)
                 SalesQueueManager.addSchemeDocument(displayName, bytes, mime)
             }.onSuccess { doc ->
                 activity.runOnUiThread {
@@ -573,8 +573,7 @@ class SalesTabController(
         val spamKeys = SpamClassifier.getBlockedSet(activity)
         io.execute {
             runCatching {
-                val bytes = activity.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("Could not open file.")
+                val bytes = readUriCapped(uri, com.callmind.ai.sales.LeadImporter.MAX_IMPORT_BYTES)
                 LeadImporter.parseFile(displayName, bytes, mime, existing, spamKeys)
             }.onSuccess { result ->
                 activity.runOnUiThread {
@@ -654,6 +653,24 @@ class SalesTabController(
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private fun readUriCapped(uri: Uri, maxBytes: Int): ByteArray {
+        val stream = activity.contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("Could not open selected file.")
+        return stream.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                out.write(buf, 0, n)
+                if (out.size() > maxBytes) {
+                    throw IllegalArgumentException("File exceeds ${maxBytes / (1024 * 1024)} MB limit.")
+                }
+            }
+            out.toByteArray()
+        }
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {

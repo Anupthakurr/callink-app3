@@ -373,6 +373,9 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
     override fun onPause() {
         studioHandler.removeCallbacks(studioTicker)
         stopStudioOrbPulse()
+        if (apiKeyVisible) {
+            setApiKeyVisibility(false)
+        }
         CallAudioPlayer.setListener(null)
         CallAudioPlayer.stop()
         CallMindBackend.removeListener(this)
@@ -600,22 +603,7 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
         geminiKeyToggle = findViewById(R.id.geminiKeyToggle)
         geminiKeyToggle.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            apiKeyVisible = !apiKeyVisible
-            val selStart = geminiKeyInput.selectionStart.coerceAtLeast(0)
-            val selEnd = geminiKeyInput.selectionEnd.coerceAtLeast(0)
-            val tf = geminiKeyInput.typeface
-            geminiKeyInput.inputType = if (apiKeyVisible) {
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            } else {
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            }
-            geminiKeyInput.typeface = tf
-            geminiKeyInput.setSelection(
-                selStart.coerceAtMost(geminiKeyInput.text.length),
-                selEnd.coerceAtMost(geminiKeyInput.text.length),
-            )
-            geminiKeyToggle.setImageResource(if (apiKeyVisible) R.drawable.ic_eye_off else R.drawable.ic_eye)
-            geminiKeyToggle.contentDescription = if (apiKeyVisible) "Hide API key" else "Show API key"
+            setApiKeyVisibility(!apiKeyVisible)
         }
         geminiModelInput = findViewById(R.id.geminiModelInput)
         modelPresetRow = findViewById(R.id.modelPresetRow)
@@ -2432,9 +2420,37 @@ class MainActivity : Activity(), CallMindBackend.StateListener, CallRegistry.Lis
             .start()
     }
 
+    private fun setApiKeyVisibility(visible: Boolean) {
+        apiKeyVisible = visible
+        if (visible) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        val selStart = geminiKeyInput.selectionStart.coerceAtLeast(0)
+        val selEnd = geminiKeyInput.selectionEnd.coerceAtLeast(0)
+        val tf = geminiKeyInput.typeface
+        geminiKeyInput.inputType = if (visible) {
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        } else {
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        geminiKeyInput.typeface = tf
+        geminiKeyInput.setSelection(
+            selStart.coerceAtMost(geminiKeyInput.text.length),
+            selEnd.coerceAtMost(geminiKeyInput.text.length),
+        )
+        geminiKeyToggle.setImageResource(if (visible) R.drawable.ic_eye_off else R.drawable.ic_eye)
+        geminiKeyToggle.contentDescription = if (visible) "Hide API key" else "Show API key"
+    }
+
     private fun applyDialIntent(intent: Intent) {
         if (intent.action == Intent.ACTION_DIAL) {
-            intent.data?.schemeSpecificPart?.let { numberInput.setText(it) }
+            intent.data?.schemeSpecificPart
+                ?.filter { it in "0123456789+*#,;" }
+                ?.take(32)
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { numberInput.setText(it) }
         }
     }
 

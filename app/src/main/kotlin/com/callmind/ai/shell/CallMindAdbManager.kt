@@ -2,6 +2,7 @@ package com.callmind.ai.shell
 
 import android.content.Context
 import android.os.Build
+import com.callmind.ai.security.KeystoreCrypto
 import io.github.muntashirakon.adb.AbsAdbConnectionManager
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
@@ -18,7 +19,10 @@ import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Date
 import java.util.concurrent.TimeUnit
 
-/** ADB client identity for this app; the phone remembers this key after one-time wireless pairing. */
+/**
+ * ADB client identity for this app; the phone remembers this key after one-time wireless pairing.
+ * Private key bytes are encrypted at rest with Android Keystore AES-256-GCM (mode 0600).
+ */
 class CallMindAdbManager private constructor(context: Context) : AbsAdbConnectionManager() {
     private val dir = File(context.filesDir, "adb").apply { mkdirs() }
     private val keyFile = File(dir, "adbkey.pk8")
@@ -29,7 +33,15 @@ class CallMindAdbManager private constructor(context: Context) : AbsAdbConnectio
     init {
         api = Build.VERSION.SDK_INT
         if (!keyFile.exists() || !certFile.exists()) generate()
-        privateKey = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(keyFile.readBytes()))
+        val rawKey = keyFile.readBytes()
+        val pkcs8 = if (KeystoreCrypto.isEncryptedBytes(rawKey)) {
+            KeystoreCrypto.decryptBytes(rawKey, aad = KEY_AAD)
+        } else {
+            // Seamless one-time migration from legacy plaintext PKCS#8 key file.
+            writeEncryptedPrivateKey(rawKey)
+            rawKey
+        }
+        privateKey = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(pkcs8))
         certificate = certFile.inputStream().use { CertificateFactory.getInstance("X.509").generateCertificate(it) }
     }
 
@@ -52,11 +64,36 @@ class CallMindAdbManager private constructor(context: Context) : AbsAdbConnectio
             pair.public,
         ).build(JcaContentSignerBuilder("SHA256withRSA").build(pair.private))
         val cert = JcaX509CertificateConverter().getCertificate(holder)
-        keyFile.writeBytes(pair.private.encoded)
+        writeEncryptedPrivateKey(pair.private.encoded)
         certFile.writeBytes(cert.encoded)
+        restrictOwnerOnly(certFile)
+    }
+
+    private fun writeEncryptedPrivateKey(pkcs8Bytes: ByteArray) {
+        val encrypted = KeystoreCrypto.encryptBytes(pkcs8Bytes, aad = KEY_AAD)
+        val tmp = File(dir, "${keyFile.name}.tmp")
+        tmp.writeBytes(encrypted)
+        restrictOwnerOnly(tmp)
+        if (!tmp.renameTo(keyFile)) {
+            keyFile.writeBytes(encrypted)
+            tmp.delete()
+        }
+        restrictOwnerOnly(keyFile)
+    }
+
+    private fun restrictOwnerOnly(file: File) {
+        runCatching {
+            file.setReadable(false, false)
+            file.setWritable(false, false)
+            file.setExecutable(false, false)
+            file.setReadable(true, true)
+            file.setWritable(true, true)
+        }
     }
 
     companion object {
+        private const val KEY_AAD = "adb_private_key_v1"
+
         @Volatile
         private var instance: CallMindAdbManager? = null
 

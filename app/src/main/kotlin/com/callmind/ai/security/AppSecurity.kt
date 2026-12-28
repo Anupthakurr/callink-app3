@@ -88,7 +88,10 @@ object AppSecurity {
             val signers = if (signingInfo.hasMultipleSigners()) {
                 signingInfo.apkContentsSigners
             } else {
-                signingInfo.signingCertificateHistory
+                // On v3 key rotation, apkContentsSigners holds the active signer for this APK
+                // (whereas signingCertificateHistory[0] is the oldest retired cert).
+                signingInfo.apkContentsSigners?.takeIf { it.isNotEmpty() }
+                    ?: signingInfo.signingCertificateHistory?.let { arrayOf(it.last()) }
             }
             signers?.firstOrNull()?.toByteArray()
         } else {
