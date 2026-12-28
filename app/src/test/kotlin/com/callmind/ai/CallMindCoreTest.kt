@@ -19,6 +19,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -30,6 +31,14 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class CallMindCoreTest {
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setupVault() {
+            TestVaultFixtures.install()
+        }
+    }
+
     @Test
     fun resamplerDownsamples24kTo16kProportionally() {
         val resampler = PcmResampler(24_000, 16_000)

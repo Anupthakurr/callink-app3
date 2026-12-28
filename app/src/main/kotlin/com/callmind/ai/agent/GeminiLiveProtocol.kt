@@ -1,16 +1,14 @@
 package com.callmind.ai.agent
 
+import com.callmind.ai.security.NativeVault
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 
 /** Pure JSON frame builders and parsers for Gemini Live `BidiGenerateContent` WebSocket API. */
 object GeminiLiveProtocol {
-    const val WS_BASE =
-        "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
-
     fun buildWsUrl(apiKey: String): String =
-        "$WS_BASE?key=${URLEncoder.encode(apiKey.trim(), Charsets.UTF_8.name())}"
+        "${NativeVault.str(NativeVault.ID_GEMINI_WS_BASE)}?key=${URLEncoder.encode(apiKey.trim(), Charsets.UTF_8.name())}"
 
     /** Masks query-string API keys and bearer tokens before logging or persisting error strings. */
     fun redactSecrets(text: String): String = text

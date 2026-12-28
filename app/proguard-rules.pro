@@ -1,11 +1,20 @@
 # GoCall.AI — R8 Full-Mode Hardening & Narrow Keep Rules
 
-# Aggressive obfuscation & repackaging for app code
+# Aggressive obfuscation, confusing identifier dictionary & repackaging for app code
 -repackageclasses 'g'
+-obfuscationdictionary proguard-dict.txt
+-classobfuscationdictionary proguard-dict.txt
+-packageobfuscationdictionary proguard-dict.txt
 -allowaccessmodification
 -overloadaggressively
 -renamesourcefileattribute SourceFile
 -keepattributes Exceptions,InnerClasses,Signature,EnclosingMethod
+
+# Native JNI bridge bound via JNI_OnLoad + RegisterNatives (no exported Java_* symbols)
+-keep class com.callmind.ai.security.NativeVault {
+    private static native byte[] b(int);
+    private static native int v(android.content.Context, java.lang.String, boolean);
+}
 
 # Strip all Android log calls from release APKs (keep mapping.txt to retrace crashes)
 -assumenosideeffects class android.util.Log {

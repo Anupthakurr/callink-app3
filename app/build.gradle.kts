@@ -18,6 +18,16 @@ android {
             ?: System.getenv("GOCALL_CERT_SHA256")
             ?: ""
         buildConfigField("String", "EXPECTED_CERT_SHA256", "\"$pinnedCert\"")
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+    ndkVersion = "27.0.12077973"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "4.4.5"
+        }
     }
 
     val keystorePath = System.getenv("GOCALL_KEYSTORE_PATH")

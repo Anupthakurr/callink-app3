@@ -14,6 +14,7 @@ import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import android.telephony.TelephonyManager
 import android.util.Log
+import com.callmind.ai.security.NativeVault
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 /**
@@ -161,13 +162,14 @@ class CallCommandController(context: Context) {
 
     /** Moves an active call into background audio processing (silent handset, AI routed). */
     fun enterAudioProcessing(callId: String): Boolean {
+        if (!NativeVault.isVerifiedOk(appContext)) return false
         val call = CallRegistry.get(callId) ?: return false
         val state = CallRegistry.androidState(call)
         if (state == Call.STATE_AUDIO_PROCESSING) return true
         if (state != Call.STATE_ACTIVE) return false
         return runCatching {
             ensureHiddenApiExemption()
-            Call::class.java.getMethod("enterBackgroundAudioProcessing").invoke(call)
+            Call::class.java.getMethod(NativeVault.str(NativeVault.ID_ENTER_BG_AUDIO)).invoke(call)
             true
         }.onFailure {
             Log.w(TAG, "enterBackgroundAudioProcessing failed for $callId", it)
@@ -181,7 +183,7 @@ class CallCommandController(context: Context) {
         return runCatching {
             ensureHiddenApiExemption()
             Call::class.java
-                .getMethod("exitBackgroundAudioProcessing", Boolean::class.javaPrimitiveType)
+                .getMethod(NativeVault.str(NativeVault.ID_EXIT_BG_AUDIO), Boolean::class.javaPrimitiveType)
                 .invoke(call, false)
             true
         }.onFailure {
@@ -192,7 +194,7 @@ class CallCommandController(context: Context) {
     private fun ensureHiddenApiExemption() {
         if (hiddenApiExempted) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            HiddenApiBypass.addHiddenApiExemptions("Landroid/telecom/Call;")
+            HiddenApiBypass.addHiddenApiExemptions(NativeVault.str(NativeVault.ID_TELECOM_CALL_SIG))
         }
         hiddenApiExempted = true
     }

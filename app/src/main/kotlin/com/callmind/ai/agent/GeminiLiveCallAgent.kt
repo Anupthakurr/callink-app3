@@ -1,10 +1,12 @@
 package com.callmind.ai.agent
 
 import android.util.Log
+import com.callmind.ai.BuildConfig
 import com.callmind.ai.audio.MediaStream
 import com.callmind.ai.backend.PromptBuilder
 import com.callmind.ai.backend.SavedMessage
 import com.callmind.ai.backend.TranscriptLine
+import com.callmind.ai.security.NativeVault
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -110,6 +112,10 @@ class GeminiLiveCallAgent(private val options: Options) {
 
     private fun openSocket() {
         if (closed.get()) return
+        if (!BuildConfig.DEBUG && !NativeVault.isVerifiedOk()) {
+            fail("Integrity check failed")
+            return
+        }
         socketStartedAtMs = System.currentTimeMillis()
         setupTimeoutTask?.cancel(false)
         setupTimeoutTask = scheduler.schedule({

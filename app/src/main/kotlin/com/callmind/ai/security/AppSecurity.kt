@@ -38,6 +38,7 @@ object AppSecurity {
         val debugger = Debug.isDebuggerConnected() || Debug.waitingForDebugger()
         val expectedCert = BuildConfig.EXPECTED_CERT_SHA256.trim().uppercase(Locale.US)
 
+        val nativeOk = NativeVault.isVerifiedOk(appCtx)
         val report = evaluateIntegrity(
             isReleaseBuild = !BuildConfig.DEBUG,
             packageName = appCtx.packageName,
@@ -47,7 +48,7 @@ object AppSecurity {
             hasDebuggableFlag = debugFlag,
             debuggerAttached = debugger,
             tracerPid = tracerPid,
-            instrumentationDetected = hooked,
+            instrumentationDetected = hooked || (!BuildConfig.DEBUG && !nativeOk),
         )
         lastReport = report
         return report

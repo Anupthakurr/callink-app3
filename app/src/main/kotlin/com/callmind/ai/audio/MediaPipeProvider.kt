@@ -9,7 +9,9 @@ import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.util.Log
+import com.callmind.ai.BuildConfig
 import com.callmind.ai.backend.CallMindBackend
+import com.callmind.ai.security.NativeVault
 import java.security.MessageDigest
 
 /**
@@ -34,7 +36,10 @@ class MediaPipeProvider : ContentProvider() {
             Log.w(TAG, "rejected call('$method') from non-shell uid=$callerUid")
             return null
         }
-        if (method != METHOD_OPEN_MEDIA_CHANNEL) return null
+        if (!BuildConfig.DEBUG && !NativeVault.isVerifiedOk(context)) {
+            return null
+        }
+        if (method != NativeVault.str(NativeVault.ID_OPEN_MEDIA_CHANNEL)) return null
 
         val callId = arg?.trim().orEmpty()
         if (callId.isEmpty() || !CallMindBackend.canAttachMedia(callId)) {
